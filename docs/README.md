@@ -50,6 +50,9 @@ The application uses a YAML configuration file (`config.yaml`) for customizable 
 - `OpenFileBrowser() (string, error)`
 - `SavePDF(b64 string) (string, error)`
 - `SaveTXT(report ReportData) (string, error)`
+- `SaveHTML(report ReportData) (string, error)`
+- `SaveLastSession(report ReportData, anonymized bool) (string, error)`
+- `LoadLastSession() (SessionState, error)`
 
 See [API Documentation](./api.md) for complete reference.
 

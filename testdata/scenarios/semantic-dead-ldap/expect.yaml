@@ -2,6 +2,13 @@ id: semantic-dead-ldap
 title: Opzione LDAP ignorata con id_provider = simple
 notes: 'Difetto iniettato: ldap_schema con id_provider = simple. Il provider simple non fa mai ricerche LDAP: l''opzione e'' ignorata.'
 findings:
-    - rule_id: semantic:dead-ldap-options
-      severity: warning
-      min_count: 1
+  - rule_id: semantic:dead-ldap-options
+    severity: warning
+    min_count: 1
+graph_node_kinds:
+  - entity=2
+  - finding=1
+  - source=1
+graph_edge_shapes:
+  - entity_to_entity:entity->entity=1
+  - finding_to_source:finding->source=1

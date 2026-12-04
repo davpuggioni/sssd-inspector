@@ -140,6 +140,19 @@ func buildTextReport(report ReportData) string {
 		}
 	}
 
+	// Correlation graph: the GUI renders it interactively, but a TXT report
+	// pasted into a case must still say what is connected to what. The section
+	// is skipped entirely when the graph is empty (no headers, no "0 nodes").
+	if lines := graphSummaryLines(report); len(lines) > 0 {
+		sb.WriteString(strings.Repeat("=", 60) + "\n")
+		sb.WriteString("                   CORRELATION GRAPH\n")
+		sb.WriteString(strings.Repeat("=", 60) + "\n")
+		for _, line := range lines {
+			sb.WriteString(line + "\n")
+		}
+		sb.WriteString("\n")
+	}
+
 	sb.WriteString(strings.Repeat("=", 60) + "\n")
 	sb.WriteString("                     ACTIONABLE PROBLEMS\n")
 	sb.WriteString(strings.Repeat("=", 60) + "\n")
@@ -256,6 +269,7 @@ func writeHTMLReportFile(report ReportData, filename string) error {
 		"timelinePreview": timelinePreviewRows,
 		"timelineShown":   timelineShownCount,
 		"occurrenceCount": timelineRowOccurrences,
+		"graphView":       graphViewOf,
 	}).Parse(reportHTMLTemplate)
 	if err != nil {
 		return fmt.Errorf("template parsing error: %w", err)

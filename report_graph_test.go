@@ -1,0 +1,176 @@
+// report_graph_test.go
+//
+// The correlation graph used to live only in the GUI: a TXT or HTML report
+// exported for a case silently dropped every relationship, even though the
+// relationships are the part that explains a diagnosis. These tests pin the
+// two exports (presence, content, absence when there is no graph) and the
+// fingerprint the golden manifests compare.
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// graphFixture is a minimal but realistic graph: one entity, one finding, one
+// evidence source and the two edges that connect them.
+func graphFixture() CorrelationGraph {
+	return CorrelationGraph{
+		Entities: []GraphEntity{
+			{ID: "entity:domain:example.com", Kind: "domain", Label: "example.com", Value: "example.com"},
+		},
+		Findings: []GraphFindingNode{
+			{ID: "finding:1", Category: "dns", Message: "No nameservers configured", Severity: SevError, RuleID: "log:dns"},
+		},
+		Sources: []GraphSourceNode{
+			{ID: "source:sssd.conf:12", SourcePath: "sssd.conf", SourceLine: 12, LineText: "ad_domain = example.com"},
+		},
+		Edges: []GraphEdge{
+			{From: "entity:domain:example.com", To: "finding:1", Kind: "entity_to_finding"},
+			{From: "finding:1", To: "source:sssd.conf:12", Kind: "finding_to_source"},
+		},
+	}
+}
+
+func graphReport(graph CorrelationGraph) ReportData {
+	return ReportData{Timestamp: "2026-01-01 00:00:00", Graph: graph}
+}
+
+func TestTextReportCarriesTheCorrelationGraph(t *testing.T) {
+	text := buildTextReport(graphReport(graphFixture()))
+
+	if !strings.Contains(text, "CORRELATION GRAPH") {
+		t.Fatal("the TXT report has no correlation graph section")
+	}
+	for _, want := range []string{
+		"No nameservers configured",
+		"example.com",
+		"sssd.conf:12",
+		"entity_to_finding:entity->finding=1",
+		"finding_to_source:finding->source=1",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the TXT graph section is missing %q", want)
+		}
+	}
+	if strings.Contains(text, "not listed") {
+		t.Error("a two-edge graph must not claim that relationships were omitted")
+	}
+}
+
+func TestTextReportOmitsTheGraphSectionWhenEmpty(t *testing.T) {
+	text := buildTextReport(ReportData{Timestamp: "2026-01-01 00:00:00"})
+	if strings.Contains(text, "CORRELATION GRAPH") {
+		t.Fatal("an empty graph must not grow a section header")
+	}
+}
+
+func TestTextReportBoundsTheRelationshipList(t *testing.T) {
+	graph := graphFixture()
+	for i := 0; i < 27; i++ {
+		graph.Edges = append(graph.Edges, GraphEdge{
+			From: "finding:1", To: "source:sssd.conf:12", Kind: "finding_to_source",
+		})
+	}
+	text := buildTextReport(graphReport(graph))
+
+	if got := strings.Count(text, "\n - "); got != graphMaxEdgeLines {
+		t.Errorf("printed %d relationship(s), want the cap of %d", got, graphMaxEdgeLines)
+	}
+	if !strings.Contains(text, "9 more relationship(s) not listed") {
+		t.Errorf("the omitted count is missing:\n%s", text)
+	}
+}
+
+func TestGraphSectionSurvivesTheHTMLExport(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "report.html")
+	if err := writeHTMLReportFile(graphReport(graphFixture()), path); err != nil {
+		t.Fatalf("writeHTMLReportFile: %v", err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(data)
+
+	for _, want := range []string{
+		`id="correlation-graph"`,
+		"Correlation Graph",
+		"No nameservers configured",
+		"entity_to_finding:entity-&gt;finding=1",
+		`href="#correlation-graph"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("the HTML graph section is missing %q", want)
+		}
+	}
+}
+
+func TestHTMLReportOmitsTheGraphSectionWhenEmpty(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "report.html")
+	if err := writeHTMLReportFile(ReportData{Timestamp: "2026-01-01 00:00:00"}, path); err != nil {
+		t.Fatalf("writeHTMLReportFile: %v", err)
+	}
+	data, _ := os.ReadFile(path)
+	if strings.Contains(string(data), `id="correlation-graph"`) {
+		t.Fatal("an empty graph must not add a section to the HTML report")
+	}
+}
+
+func TestGraphFingerprintIsStableAndCountsEachShape(t *testing.T) {
+	kinds, shapes := graphFingerprint(graphFixture())
+
+	if got, want := strings.Join(kinds, ","), "entity=1,finding=1,source=1"; got != want {
+		t.Errorf("node kinds = %q, want %q", got, want)
+	}
+	if got, want := strings.Join(shapes, ","),
+		"entity_to_finding:entity->finding=1,finding_to_source:finding->source=1"; got != want {
+		t.Errorf("edge shapes = %q, want %q", got, want)
+	}
+
+	// Same graph, repeated runs: the fingerprint is sorted, so map iteration
+	// order can never make the golden manifest flaky.
+	for i := 0; i < 10; i++ {
+		againKinds, againShapes := graphFingerprint(graphFixture())
+		if strings.Join(againKinds, ",") != strings.Join(kinds, ",") ||
+			strings.Join(againShapes, ",") != strings.Join(shapes, ",") {
+			t.Fatal("graphFingerprint is not deterministic")
+		}
+	}
+}
+
+func TestGraphFingerprintMarksDanglingEndpoints(t *testing.T) {
+	graph := graphFixture()
+	graph.Edges = append(graph.Edges, GraphEdge{From: "finding:1", To: "finding:ghost", Kind: "finding_to_source"})
+
+	_, shapes := graphFingerprint(graph)
+	found := false
+	for _, shape := range shapes {
+		if strings.Contains(shape, "finding_to_source:finding->?=") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("an edge pointing at a missing node must be reported as a dangling shape, got %v", shapes)
+	}
+}
+
+func TestCompareFingerprintReportsCountChanges(t *testing.T) {
+	mismatches := compareFingerprint("graph_edge_shapes",
+		[]string{"entity_to_finding:entity->finding=1"},
+		[]string{"entity_to_finding:entity->finding=2"})
+
+	if len(mismatches) != 1 {
+		t.Fatalf("got %d mismatch(es), want 1: %+v", len(mismatches), mismatches)
+	}
+	if mismatches[0].Kind != "graph_edge_shapes" {
+		t.Errorf("mismatch kind = %q", mismatches[0].Kind)
+	}
+	if !strings.Contains(mismatches[0].Detail, "expected 1, got 2") {
+		t.Errorf("detail does not explain the delta: %q", mismatches[0].Detail)
+	}
+}

@@ -1,3 +1,7 @@
 id: healthy-ad-join
 title: 'Host correttamente joinato ad AD: il tool non deve nulla'
 notes: Baseline. Nessun difetto iniettato - serve a misurare il rumore di fondo (falsi positivi) del tool su una configurazione sana.
+graph_node_kinds:
+  - entity=3
+graph_edge_shapes:
+  - entity_to_entity:entity->entity=3

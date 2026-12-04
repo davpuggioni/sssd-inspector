@@ -5,3 +5,8 @@ findings:
   - rule_id: correlate:backend-overload
     severity: warning
     min_count: 1
+graph_node_kinds:
+  - entity=3
+  - finding=4
+graph_edge_shapes:
+  - entity_to_entity:entity->entity=3

@@ -45,6 +45,34 @@ EventsOn("analyze-progress", (message, percentage) => {
 
 ---
 
+### AnalyzeLogDir
+
+**Signature**: `AnalyzeLogDir(targetPath string, anonymize bool) (ReportData, error)`
+
+**Description**: Raw SSSD log mode (`-logdir`). Analyzes a directory of raw `*.log` files (rotated variants included) or a single log file, with no supportconfig involved. The target is resolved by the same `collectLogFiles` function the CLI uses, so both accept and reject exactly the same paths, with the same messages.
+
+**Parameters**:
+- `targetPath` (string): Directory of raw SSSD logs (e.g. `/var/log/sssd`) or one `*.log` file
+- `anonymize` (bool): Redact the identity values harvested from the log lines themselves (there is no `sssd.conf` to read them from)
+
+**Returns**:
+- `ReportData`: Findings, log error groups, temporal clusters, matched KB articles, graph — with every supportconfig-only field set to `N/A (raw log mode)`
+- `error`: The CLI's own message when the path is missing, is not a log file, or the directory holds no logs
+
+**Example Usage**:
+```javascript
+try {
+    const result = await AnalyzeLogDir("/var/log/sssd", true);
+    console.log("Raw-log analysis completed:", result.summary.log_error_count);
+} catch (error) {
+    console.error("Raw-log analysis failed:", error);
+}
+```
+
+**Progress Events**: emits `analyze-progress` like `Analyze`.
+
+---
+
 ### OpenFileBrowser
 
 **Signature**: `OpenFileBrowser() (string, error)`
@@ -73,6 +101,18 @@ try {
 
 ---
 
+### OpenDirectoryBrowser
+
+**Signature**: `OpenDirectoryBrowser() (string, error)`
+
+**Description**: Opens a native directory picker, used by raw-log mode: an SSSD log directory cannot be selected with the archive file filter of `OpenFileBrowser`.
+
+**Returns**:
+- `string`: Selected directory, or empty string if cancelled
+- `error`: Error if dialog fails to open
+
+---
+
 ### SavePDF
 
 **Signature**: `SavePDF(b64 string) (string, error)`
@@ -83,7 +123,8 @@ try {
 - `b64` (string): Base64-encoded PDF data (with data URL prefix)
 
 **Returns**:
-- `string`: Path where file was saved, or "cancelled" if user cancelled
+- `string`: Path where file was saved, or `"operation cancelled"`
+  (`constants.ErrCancelled`) if the user dismissed the dialog
 - `error`: Error if save operation fails
 
 **Example Usage**:
@@ -101,6 +142,60 @@ try {
 
 ---
 
+### SaveHTML
+
+**Signature**: `SaveHTML(report ReportData) (string, error)`
+
+**Description**: Writes the standalone HTML report — the same document the CLI
+produces with `-html`: embedded CSS, no external runtime, and (unlike the GUI
+print path) the correlation graph section. This is the export to attach to a
+case when the recipient has no SSSD Inspector.
+
+**Parameters**:
+- `report` (ReportData): Analysis results to render
+
+**Returns**:
+- `string`: Path where the file was saved, or `constants.ErrCancelled`
+  (`"operation cancelled"`) when the dialog was dismissed
+- `error`: Error if the template or the write fails
+
+---
+
+### SaveLastSession
+
+**Signature**: `SaveLastSession(report ReportData, anonymized bool) (string, error)`
+
+**Description**: Mirrors the last analysis on disk so a restart reopens it
+(`<config>/sssd-inspector/last-analysis.json`).
+
+`anonymized` is the flag the analysis ran with and is enforced, not trusted:
+an unscrubbed report is **never** written, because the file outlives the
+session (backups, synced home directories, screen sharing). In that case the
+call succeeds with an empty path. The write is atomic (temporary file +
+rename) and private (`0600` inside a `0700` directory).
+
+**Returns**:
+- `string`: Path of the stored session, or `""` when the save was skipped
+- `error`: Error if the file cannot be written
+
+---
+
+### LoadLastSession
+
+**Signature**: `LoadLastSession() (SessionState, error)`
+
+**Description**: Returns the session written by `SaveLastSession`. A cold start
+(no file yet) returns an empty `SessionState` and no error. A file that is not
+readable JSON, or that was written by another `version`, is returned as an
+error so the GUI can say the saved analysis was ignored — a cache that stopped
+working must not look like a cache that was never written.
+
+**Returns**:
+- `SessionState`: `{version, saved_at, report}`
+- `error`: Unreadable or foreign-version file
+
+---
+
 ### SaveTXT
 
 **Signature**: `SaveTXT(report ReportData) (string, error)`
@@ -111,7 +206,8 @@ try {
 - `report` (ReportData): Analysis results to convert to text format
 
 **Returns**:
-- `string`: Path where file was saved, or "cancelled" if user cancelled
+- `string`: Path where file was saved, or `"operation cancelled"`
+  (`constants.ErrCancelled`) if the user dismissed the dialog
 - `error`: Error if save operation fails
 
 **Example Usage**:

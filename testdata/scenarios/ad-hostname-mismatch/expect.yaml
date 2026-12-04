@@ -1,7 +1,15 @@
 id: ad-hostname-mismatch
-title: 'ad_hostname divergente dal hostname di sistema'
+title: ad_hostname divergente dal hostname di sistema
 notes: 'Difetto iniettato: ad_hostname = otherhost01.example.test contro Hostname: testhost01.example.test.'
 findings:
   - rule_id: log:ad-hostname-mismatch
     severity: warning
     min_count: 1
+graph_node_kinds:
+  - entity=4
+  - finding=1
+  - source=1
+graph_edge_shapes:
+  - entity_to_entity:entity->entity=3
+  - entity_to_finding:entity->finding=1
+  - finding_to_source:finding->source=1

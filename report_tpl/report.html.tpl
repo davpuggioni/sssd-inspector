@@ -106,6 +106,7 @@
 	<div class="timestamp">Generated on: {{.Timestamp}}</div>
 
 	{{$rows := rootBreakdown .}}
+	{{$graph := graphView .}}
 	<nav class="toc" aria-label="Report contents">
 		<strong>Contents</strong>
 		<ul>
@@ -129,6 +130,7 @@
 
 	{{if .TemporalClusters}}<li><a href="#clusters">Temporal Clusters</a></li>{{end}}
 			{{if or .MatchedTIDs .KBSuggestions}}<li><a href="#kb">Knowledge Base</a></li>{{end}}
+			{{if not $graph.Empty}}<li><a href="#correlation-graph">Correlation Graph ({{$graph.Nodes}} node(s), {{$graph.Edges}} relationship(s))</a></li>{{end}}
 		</ul>
 	</nav>
 
@@ -370,6 +372,28 @@
 			<span class="warn"> (similarity {{printf "%.0f" (mult .Score 100)}}%)</span>
 			{{if .SampleLine}}<div class="log-block" style="margin-top: 6px;">{{.SampleLine}}</div>{{end}}
 		</div>
+		{{end}}
+	</div>
+	{{end}}
+
+	{{if not $graph.Empty}}
+	<h2 id="correlation-graph">Correlation Graph</h2>
+	<div style="background-color:#fff; border-left:5px solid #4a90d9; padding:15px; margin-bottom:20px; max-width:900px;">
+		<p style="margin-top:0; font-size:0.9em; color:#555;">
+			{{$graph.Nodes}} node(s) ({{range $i, $k := $graph.KindLines}}{{if $i}}, {{end}}{{$k}}{{end}})
+			connected by {{$graph.Edges}} relationship(s). The interactive graph is available in the application; this export lists what connects what.
+		</p>
+		{{if $graph.ShapeLines}}
+		<div class="timeline-note" style="margin-bottom:10px;">Shapes: {{range $i, $s := $graph.ShapeLines}}{{if $i}}, {{end}}{{$s}}{{end}}</div>
+		{{end}}
+		<table class="timeline-table">
+			<tr><th>Edge</th><th>From</th><th>To</th></tr>
+			{{range $graph.EdgeRows}}
+			<tr><td>{{.Kind}}</td><td>{{.From}}</td><td>{{.To}}</td></tr>
+			{{end}}
+		</table>
+		{{if $graph.Omitted}}
+		<div class="timeline-note">{{$graph.Omitted}} more relationship(s) not listed; the JSON export carries the full graph.</div>
 		{{end}}
 	</div>
 	{{end}}

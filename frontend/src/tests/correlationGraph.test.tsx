@@ -4,12 +4,12 @@
 // imperative renderer that needed a real DOM and a host element. Split out as a
 // pure function it can be checked directly — determinism, nothing escaping the
 // canvas, no collapsed pairs — and the component is checked through the DOM.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { CorrelationGraph } from '../api/backend';
 import { CorrelationGraph as CorrelationGraphView } from '../components/report/CorrelationGraph';
-import { KIND_FILL, NODE_R, SEV_FILL, adjacency, canvasSize, layoutGraph } from '../components/report/correlationGraph';
+import { KIND_FILL, NODE_R, SEV_FILL, adjacency, canvasSize, labelReserve, labelWidth, layoutGraph } from '../components/report/correlationGraph';
 
 function makeGraph(): CorrelationGraph {
   return {
@@ -75,6 +75,29 @@ describe('layoutGraph', () => {
       expect(node.x).toBeLessThanOrEqual(width - node.r + 0.001);
       expect(node.y).toBeGreaterThanOrEqual(node.r - 0.001);
       expect(node.y).toBeLessThanOrEqual(height - node.r + 0.001);
+    }
+  });
+
+  // Regression: a finding label is wider than its node and is drawn to the
+  // right. The layout clamped only the node radius, so a node parked against
+  // the right edge pushed its label past the SVG border, where it was
+  // clipped (seen at 1440px with the keytab finding).
+  it('reserves room for the label, so no label is clipped at the right edge', () => {
+    const graph = makeGraph();
+    graph.findings[0].message = 'No Kerberos Keytab (Machine Account) On The Host';
+    // Enough nodes that the force layout reaches the canvas edges.
+    for (let i = 0; i < 14; i++) {
+      graph.entities.push({ id: `x${i}`, kind: 'ad_entity', label: `host-${i}.example.test`, severity: 0 });
+    }
+
+    // 1440px is the width the clipping was reported at; canvasSize(18) is the
+    // canvas the real 18-node report actually gets.
+    for (const width of [1440, canvasSize(18).width]) {
+      const { nodes } = layoutGraph(graph, width, 1000);
+      for (const node of nodes) {
+        expect(node.x + labelReserve(node), `label of ${node.id} clipped at ${width}px`)
+          .toBeLessThanOrEqual(width + 0.001);
+      }
     }
   });
 
@@ -206,6 +229,26 @@ describe('CorrelationGraph (component)', () => {
     expect(byId('f1').style.display).toBe('');
   });
 
+  it('draws every label inside the canvas width', () => {
+    const graph = makeGraph();
+    graph.findings[0].message = 'No Kerberos Keytab (Machine Account) On The Host';
+    const { container } = render(<CorrelationGraphView graph={graph} />);
+    const svg = container.querySelector('svg') as SVGSVGElement;
+    const canvasWidth = Number((svg.getAttribute('viewBox') || '').split(' ')[2]);
+
+    const groups = Array.from(container.querySelectorAll('.corr-node'));
+    expect(groups).toHaveLength(5);
+    for (const group of groups) {
+      const translate = /translate\(([-\d.]+),([-\d.]+)\)/.exec(group.getAttribute('transform') || '');
+      expect(translate, `node ${group.getAttribute('data-id')} has no transform`).not.toBeNull();
+      const label = group.querySelector('.corr-node-label') as SVGTextElement;
+      // Same geometry the layout uses: node centre + label offset + text width.
+      const labelEnd = Number(translate![1]) + Number(label.getAttribute('x')) + labelWidth(label.textContent || '');
+      expect(labelEnd, `label of ${group.getAttribute('data-id')} exceeds the canvas`)
+        .toBeLessThanOrEqual(canvasWidth + 0.001);
+    }
+  });
+
   it('zooms and resets through the toolbar', async () => {
     const user = userEvent.setup();
     const { container } = render(<CorrelationGraphView graph={makeGraph()} />);
@@ -231,6 +274,80 @@ describe('CorrelationGraph (component)', () => {
     expect(svg.getAttribute('viewBox')).not.toBe(home);
     await user.keyboard('0');
     expect(svg.getAttribute('viewBox')).toBe(home);
+  });
+});
+
+describe('CorrelationGraph (export, keyboard and text alternative)', () => {
+  it('downloads the rendered graph as a standalone SVG', async () => {
+    const user = userEvent.setup();
+    render(<CorrelationGraphView graph={makeGraph()} />);
+
+    // jsdom has neither createObjectURL nor a real download: stub the former to
+    // capture the blob and the latter so no navigation is attempted.
+    const blobs: Blob[] = [];
+    const realCreate = URL.createObjectURL;
+    const realRevoke = URL.revokeObjectURL;
+    Object.assign(URL, {
+      createObjectURL: vi.fn((blob: Blob) => {
+        blobs.push(blob);
+        return 'blob:correlation-graph';
+      }),
+      revokeObjectURL: vi.fn(),
+    });
+    // click() lives on HTMLElement in jsdom, not on HTMLAnchorElement.
+    const click = vi.spyOn(HTMLElement.prototype, 'click').mockImplementation(() => undefined);
+    try {
+      await user.click(screen.getByTitle('Download the graph as SVG'));
+    } finally {
+      Object.assign(URL, { createObjectURL: realCreate, revokeObjectURL: realRevoke });
+    }
+    // Read the count BEFORE restoring: mockRestore also clears the history.
+    const anchorClicks = click.mock.calls.length;
+    click.mockRestore();
+
+    expect(blobs, 'the export produced no blob').toHaveLength(1);
+    expect(anchorClicks, 'the download anchor was never clicked').toBe(1);
+
+    // jsdom's Blob has no .text(): read it the way a browser would.
+    const markup = await new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.readAsText(blobs[0]);
+    });
+    expect(markup).toContain('<svg');
+    expect(markup).toContain('xmlns="http://www.w3.org/2000/svg"');
+    expect(markup).toContain('RC4 enctype found');
+    // The explicit background is what keeps the export readable outside the
+    // app's dark canvas.
+    expect(markup).toContain('#0f1115');
+    expect(screen.getByRole('status')).toHaveTextContent('correlation-graph.svg downloaded');
+  });
+
+  it('offers a PNG export', () => {
+    render(<CorrelationGraphView graph={makeGraph()} />);
+    expect(screen.getByTitle('Download the graph as PNG')).toBeInTheDocument();
+  });
+
+  it('opens a node\'s details with the keyboard', async () => {
+    const user = userEvent.setup();
+    render(<CorrelationGraphView graph={makeGraph()} />);
+
+    const node = screen.getByRole('button', { name: 'finding: RC4 enctype found' });
+    node.focus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByTestId('corr-detail')).toHaveTextContent('RC4 enctype found');
+  });
+
+  it('lists every node and relationship in a text view', () => {
+    const { container } = render(<CorrelationGraphView graph={makeGraph()} />);
+    const view = screen.getByTestId('corr-data-view');
+
+    expect(view).toHaveTextContent('5 node(s)');
+    const rows = container.querySelectorAll('.corr-data-view tbody tr');
+    // 5 nodes + 4 relationships
+    expect(rows).toHaveLength(9);
+    expect(view).toHaveTextContent('ad.corp.example');
+    expect(view).toHaveTextContent('CORP.EXAMPLE');
   });
 });
 

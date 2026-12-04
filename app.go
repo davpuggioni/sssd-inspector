@@ -8,9 +8,11 @@ package main
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
@@ -45,8 +47,9 @@ func (a *App) startup(ctx context.Context) {
 // is attached, which would terminate a test process instead of returning an
 // error, so the dialog call itself must be substitutable.
 var (
-	openFileDialogFn = runtime.OpenFileDialog
-	saveFileDialogFn = runtime.SaveFileDialog
+	openFileDialogFn      = runtime.OpenFileDialog
+	openDirectoryDialogFn = runtime.OpenDirectoryDialog
+	saveFileDialogFn      = runtime.SaveFileDialog
 )
 
 // emitEvent safely emits a Wails runtime event, silently skipping if no
@@ -75,6 +78,14 @@ func (a *App) OpenFileBrowser() (string, error) {
 		},
 	}
 	return openFileDialogFn(a.ctx, options)
+}
+
+// OpenDirectoryBrowser opens the native directory picker used by raw-log mode
+// (-logdir): a supportconfig is a file, an SSSD log directory is not, so the
+// file filter of OpenFileBrowser cannot select it.
+func (a *App) OpenDirectoryBrowser() (string, error) {
+	options := runtime.OpenDialogOptions{Title: constants.TitleSelectLogDir}
+	return openDirectoryDialogFn(a.ctx, options)
 }
 
 // Analyze handles the secure extraction, routing, and cleanup of the target logs.
@@ -129,6 +140,47 @@ func (a *App) Analyze(targetPath string, anonymize bool) (ReportData, error) {
 	// Surface definition-loading problems (skipped rules/KB articles) to the
 	// GUI: the report carries them too, but the event lets the frontend
 	// banner them immediately.
+	if len(report.Diagnostics) > 0 {
+		a.emitEvent(constants.EventDefinitionsWarning, report.Diagnostics)
+	}
+	return report, nil
+}
+
+// AnalyzeLogDir analyzes raw SSSD logs instead of a supportconfig (-logdir).
+//
+// This is the same analysis the CLI runs in raw-log mode, reached from the
+// window: the target may be a directory (the usual /var/log/sssd) or a single
+// *.log file, and the resolution stays in collectLogFiles so the GUI and the
+// CLI accept and reject exactly the same inputs. Every supportconfig-only
+// field is marked "N/A (raw log mode)" by analyzeLogsOnly, never guessed.
+//
+// Parameters:
+//   - targetPath: Path to a directory of raw SSSD logs, or to one *.log file
+//   - anonymize: Whether to redact the identity values harvested from the logs
+//
+// Returns:
+//   - ReportData: The report, with log-derived summary, clusters and graph
+//   - error: Any error that occurred while resolving or scanning the logs
+func (a *App) AnalyzeLogDir(targetPath string, anonymize bool) (ReportData, error) {
+	progressFunc := func(msg string, pct int) {
+		a.emitEvent(constants.EventAnalyzeProgress, msg, pct)
+	}
+
+	progressFunc(constants.MsgInitializing, constants.ProgressStart)
+
+	dirPath, logFiles, err := collectLogFiles(targetPath)
+	if err != nil {
+		return ReportData{}, err
+	}
+	progressFunc(fmt.Sprintf("Found %d SSSD log files", len(logFiles)), constants.ProgressStart)
+
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	report := analyzeLogsOnly(ctx, dirPath, logFiles, anonymize, progressFunc)
+	progressFunc(constants.MsgAnalysisComplete, constants.ProgressComplete)
+
 	if len(report.Diagnostics) > 0 {
 		a.emitEvent(constants.EventDefinitionsWarning, report.Diagnostics)
 	}
@@ -207,6 +259,77 @@ func (a *App) SaveJSON(report ReportData) (string, error) {
 		return "", fmt.Errorf("failed to write file: %w", err)
 	}
 	return filePath, nil
+}
+
+// SaveHTML saves the standalone HTML report to a user-selected location.
+//
+// This is the export the CLI already had (writeReports with -html) and the GUI
+// did not: without it the only way to attach a styled report to a case was to
+// print the window. The file is self-contained (embedded CSS, no external
+// runtime), so it opens on any workstation, and it carries the correlation
+// graph section the GUI shows.
+func (a *App) SaveHTML(report ReportData) (string, error) {
+	options := runtime.SaveDialogOptions{
+		DefaultFilename: constants.DefaultHTMLName,
+		Title:           constants.TitleSaveHTML,
+		Filters: []runtime.FileFilter{
+			{DisplayName: constants.FilterHTML, Pattern: constants.PatternHTML},
+		},
+	}
+	filePath, err := saveFileDialogFn(a.ctx, options)
+	if err != nil {
+		return "", err
+	}
+	if filePath == "" {
+		return constants.ErrCancelled, nil
+	}
+	if err := writeHTMLReportFile(report, filePath); err != nil {
+		return "", err
+	}
+	return filePath, nil
+}
+
+// SaveLastSession mirrors the last analysis on disk so a restart reopens it.
+//
+// anonymized is the flag the analysis ran with and is NOT advisory: an
+// unscrubbed report is never written, because the file survives the session
+// (backups, synced homes, screen sharing) and nobody remembers it is there.
+// The returned path is empty when the save was skipped for that reason.
+func (a *App) SaveLastSession(report ReportData, anonymized bool) (string, error) {
+	if !anonymized {
+		return "", nil
+	}
+	path, err := sessionFileFn()
+	if err != nil {
+		return "", err
+	}
+	state := SessionState{Version: sessionCacheVersion, SavedAt: time.Now().Format(time.RFC3339), Report: report}
+	if err := writeSessionFile(path, state); err != nil {
+		return "", err
+	}
+	return path, nil
+}
+
+// LoadLastSession returns the analysis saved by SaveLastSession.
+//
+// A cold start (no file yet) is not an error: it returns an empty state and
+// the caller shows the empty view. An unreadable or foreign-version file IS
+// returned as an error, so the GUI can say the saved analysis was ignored
+// instead of silently starting empty — a cache that stopped working must not
+// look like a cache that was never written.
+func (a *App) LoadLastSession() (SessionState, error) {
+	path, err := sessionFileFn()
+	if err != nil {
+		return SessionState{}, err
+	}
+	state, err := readSessionFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return SessionState{}, nil
+	}
+	if err != nil {
+		return SessionState{}, err
+	}
+	return state, nil
 }
 
 // SaveTXT saves a text report based on the provided ReportData structure.

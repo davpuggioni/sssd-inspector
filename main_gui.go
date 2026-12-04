@@ -22,6 +22,10 @@ import (
 	"sssd-inspector/constants"
 )
 
+// assets is the compiled React bundle. frontend/dist is generated and
+// gitignored, so it must exist before any Go command compiles this package:
+// run `npm ci && npm run build` in frontend/ (CI does it before vet/build).
+//
 //go:embed all:frontend/dist
 var assets embed.FS
 

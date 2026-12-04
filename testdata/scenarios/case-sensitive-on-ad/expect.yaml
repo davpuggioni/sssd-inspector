@@ -2,6 +2,13 @@ id: case-sensitive-on-ad
 title: case_sensitive = true su un dominio AD
 notes: 'Difetto iniettato: case_sensitive = true Su AD i nomi sono case-insensitive, quindi le ricerche falliscono in modo inconsistente.'
 findings:
-    - rule_id: log:case-sensitive-on-ad
-      severity: warning
-      min_count: 1
+  - rule_id: log:case-sensitive-on-ad
+    severity: warning
+    min_count: 1
+graph_node_kinds:
+  - entity=3
+  - finding=1
+  - source=1
+graph_edge_shapes:
+  - entity_to_entity:entity->entity=3
+  - finding_to_source:finding->source=1

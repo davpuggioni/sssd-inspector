@@ -2,6 +2,11 @@ id: structural-no-sssd
 title: Sezione [sssd] mancante
 notes: 'Difetto iniettato: manca la sezione [sssd] (niente services/domains). Struttura invalida.'
 findings:
-    - rule_id: structure:missing-sssd-section
-      severity: warning
-      min_count: 1
+  - rule_id: structure:missing-sssd-section
+    severity: warning
+    min_count: 1
+graph_node_kinds:
+  - entity=3
+  - finding=1
+graph_edge_shapes:
+  - entity_to_entity:entity->entity=3

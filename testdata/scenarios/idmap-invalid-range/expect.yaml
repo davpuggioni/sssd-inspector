@@ -2,6 +2,13 @@ id: idmap-invalid-range
 title: Range ID mapping invertito
 notes: 'Difetto iniettato: ldap_idmap_range_min (200000) > ldap_idmap_range_max (100000).'
 findings:
-    - rule_id: idmap:invalid-range
-      severity: error
-      min_count: 1
+  - rule_id: idmap:invalid-range
+    severity: error
+    min_count: 1
+graph_node_kinds:
+  - entity=3
+  - finding=1
+  - source=1
+graph_edge_shapes:
+  - entity_to_entity:entity->entity=3
+  - finding_to_source:finding->source=1

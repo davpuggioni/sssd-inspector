@@ -2,6 +2,11 @@ id: structure-no-domains
 title: Nessuna sezione [domain/...] configurata
 notes: 'Difetto iniettato: [sssd] senza alcun [domain/NAME]. SSSD esce subito: ''No domains configured''.'
 findings:
-    - rule_id: structure:no-domains
-      severity: error
-      min_count: 1
+  - rule_id: structure:no-domains
+    severity: error
+    min_count: 1
+graph_node_kinds:
+  - entity=2
+  - finding=1
+graph_edge_shapes:
+  - entity_to_entity:entity->entity=1

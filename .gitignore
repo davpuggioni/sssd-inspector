@@ -32,3 +32,6 @@ compare_report.json
 upstream/*
 !upstream/README.md
 
+
+# Local build output
+/bin/

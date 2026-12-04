@@ -2,6 +2,13 @@ id: duplicate-key
 title: Parametro duplicato in sssd.conf
 notes: 'Difetto iniettato: ad_site compare due volte SSSD si comporta in modo dipendente dall''ordine.'
 findings:
-    - rule_id: syntax:duplicate-key
-      severity: error
-      min_count: 1
+  - rule_id: syntax:duplicate-key
+    severity: error
+    min_count: 1
+graph_node_kinds:
+  - entity=3
+  - finding=1
+  - source=1
+graph_edge_shapes:
+  - entity_to_entity:entity->entity=3
+  - finding_to_source:finding->source=1

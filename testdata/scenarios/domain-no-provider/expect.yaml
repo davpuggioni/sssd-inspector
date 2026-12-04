@@ -2,6 +2,11 @@ id: domain-no-provider
 title: Dominio senza id_provider
 notes: 'Difetto iniettato: sezione [domain/example.test] senza id_provider. Obbligatorio: SSSD non avvia il dominio.'
 findings:
-    - rule_id: domain:missing-id-provider
-      severity: error
-      min_count: 1
+  - rule_id: domain:missing-id-provider
+    severity: error
+    min_count: 1
+graph_node_kinds:
+  - entity=2
+  - finding=1
+graph_edge_shapes:
+  - entity_to_entity:entity->entity=1

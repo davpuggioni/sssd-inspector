@@ -9,14 +9,19 @@
 //       the missing window.go bridge.
 import {
   Analyze,
+  AnalyzeLogDir,
   GetCatalogInfo,
   InstallCatalog,
   ListDefinitions,
+  LoadLastSession,
   OpenCatalogFile,
   OpenDefinitionsRoot,
+  OpenDirectoryBrowser,
   OpenFileBrowser,
   ReadRuleYAML,
+  SaveHTML,
   SaveJSON,
+  SaveLastSession,
   SavePDF,
   SaveTXT,
   SaveRuleYAML,
@@ -30,6 +35,7 @@ import { main } from '../../wailsjs/go/models';
 // Types: aliases of the generated models, so the UI cannot drift from Go.
 // ---------------------------------------------------------------------------
 export type ReportData = main.ReportData;
+export type SessionState = main.SessionState;
 export type ExecutiveSummary = main.ExecutiveSummary;
 export type ConfigFinding = main.ConfigFinding;
 export type SSSDLogError = main.SSSDLogError;
@@ -56,7 +62,10 @@ export const SCOPE_SYSTEM = 'system';
 export type DefinitionScope = typeof SCOPE_USER | typeof SCOPE_SYSTEM;
 
 /** Value the save dialogs return to the frontend when the user cancels. */
-export const CANCELLED = 'cancelled';
+// Mirrors constants.ErrCancelled in Go: every save binding returns this exact
+// string when the user closes the dialog. Comparing against a different value
+// made a cancelled export look like a successful save to that path.
+export const CANCELLED = 'operation cancelled';
 
 /** Severity ordinal used by the Go analysis (types.go: SevWarning=0 … SevCritical=2). */
 export const SEVERITY_LABELS = ['warning', 'error', 'critical'] as const;
@@ -102,6 +111,22 @@ export async function openFileBrowser(): Promise<string> {
   return OpenFileBrowser();
 }
 
+/**
+ * Raw-log mode (-logdir): analyze a directory of *.log files, or one log file,
+ * without a supportconfig. The Go side resolves and validates the target with
+ * the same function the CLI uses.
+ */
+export async function analyzeLogDir(path: string, anonymize: boolean): Promise<ReportData> {
+  requireBackend();
+  return AnalyzeLogDir(path, anonymize);
+}
+
+/** Directory picker for raw-log mode: a log directory is not a file. */
+export async function openDirectoryBrowser(): Promise<string> {
+  requireBackend();
+  return OpenDirectoryBrowser();
+}
+
 export async function savePdf(base64Pdf: string): Promise<string> {
   requireBackend();
   return SavePDF(base64Pdf);
@@ -115,6 +140,28 @@ export async function saveTxt(report: ReportData): Promise<string> {
 export async function saveJson(report: ReportData): Promise<string> {
   requireBackend();
   return SaveJSON(report);
+}
+
+/** The standalone HTML report: the export the CLI already had (-html). */
+export async function saveHtml(report: ReportData): Promise<string> {
+  requireBackend();
+  return SaveHTML(report);
+}
+
+/**
+ * Remember the last analysis so a restart reopens it. `anonymized` is the flag
+ * the run used: the Go side refuses to persist an unscrubbed report, so the
+ * value must be the truth and not a convenience.
+ */
+export async function saveLastSession(report: ReportData, anonymized: boolean): Promise<string> {
+  requireBackend();
+  return SaveLastSession(report, anonymized);
+}
+
+/** The saved session, or an empty state on a cold start. */
+export async function loadLastSession(): Promise<SessionState> {
+  requireBackend();
+  return LoadLastSession();
 }
 
 

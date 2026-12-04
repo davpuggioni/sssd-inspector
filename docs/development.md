@@ -124,6 +124,33 @@ wails dev
 
 #### Running Tests
 
+One command reproduces the whole CI — gofmt, `go vet` in both build modes, the
+vitest suite, the Go tests with and without the `cli` tag, and the two CLI
+smoke tests. Use it before opening a pull request:
+
+```bash
+make check      # everything CI runs
+make race       # the same tests under the race detector, shuffled
+make bench      # benchmark: a full analysis of the heaviest scenario
+```
+
+`make check` builds `frontend/dist` first: it is generated and gitignored, but
+it is embedded with `//go:embed all:frontend/dist`, so no Go command compiles
+`package main` without it. The GUI binary itself needs the GTK/WebKit
+development packages; the tests do not.
+
+There is no separate `go test` step for the golden corpus: `TestGoldenScenarios`
+runs with the rest. When its expectations change, regenerate **one** scenario
+and review the diff:
+
+```bash
+go test -run TestGoldenScenarios -update-golden=ad-domain-is-ip   # one scenario
+go test -run TestGoldenScenarios -update-golden                  # every changed one
+```
+
+A manifest whose generated sections are already correct is not rewritten, so a
+second run in a row is a no-op you can verify.
+
 ```bash
 # Run all tests
 go test ./...

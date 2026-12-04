@@ -1,7 +1,14 @@
 id: renewal-opts-malformed
-title: 'ad_machine_account_password_renewal_opts nel formato sbagliato'
+title: ad_machine_account_password_renewal_opts nel formato sbagliato
 notes: 'Difetto iniettato: ad_machine_account_password_renewal_opts = garbage invece di <giorni>:<ore>.'
 findings:
   - rule_id: log:malformed-renewal-opts
     severity: warning
     min_count: 1
+graph_node_kinds:
+  - entity=3
+  - finding=1
+  - source=1
+graph_edge_shapes:
+  - entity_to_entity:entity->entity=3
+  - finding_to_source:finding->source=1

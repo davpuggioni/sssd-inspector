@@ -16,6 +16,30 @@ jobs:
         with:
           go-version: "1.26"
 
+      - name: Set up Node (frontend build)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      # frontend/dist is gitignored: no generated asset is committed. It is
+      # nevertheless embedded with //go:embed all:frontend/dist, so it has to
+      # exist before ANY Go command compiles package main. Without this step a
+      # fresh checkout fails at `go vet`/`go build`/`go test` with
+      # "pattern all:frontend/dist: no matching files found".
+      - name: Build the frontend (embedded assets)
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Frontend tests (vitest)
+        # npm run build only type-checks: the component tests never ran in CI,
+        # so a broken UI could merge green.
+        working-directory: frontend
+        run: npm test
+
       - name: Install hybrid (GUI) build dependencies
         # The hybrid binary links GTK + WebKit via Wails; the static CLI
         # binary (build tag cli) needs no system libraries.
@@ -37,17 +61,19 @@ jobs:
           go build -tags cli -o /tmp/sssd-inspector-cli .
 
       - name: Unit tests (default build)
-        run: go test ./...
+        # -count=1 defeats the test cache, -shuffle=on catches order dependence
+        # that a fixed order hides.
+        run: go test -count=1 -shuffle=on ./...
 
       - name: Unit tests (cli build tag)
         # Guards the static CLI binary: integration_test.go is GUI-only and
         # carries //go:build !cli, so this matrix must stay green.
-        run: go test -tags cli ./...
+        run: go test -count=1 -shuffle=on -tags cli ./...
 
       - name: Race detector
         run: |
-          go test -race ./...
-          go test -race -tags cli ./...
+          go test -race -count=1 -shuffle=on ./...
+          go test -race -count=1 -shuffle=on -tags cli ./...
 
       - name: CLI smoke test (flag surface + end-to-end analyze)
         run: |
@@ -72,3 +98,57 @@ jobs:
           grep -q "example.com" rawlogs_report.json
           # -logdir must also be advertised in the usage output
           /tmp/sssd-inspector-cli -h 2>&1 | grep -q -- "-logdir"
+
+  toolchain:
+    # go.mod declares the MINIMUM Go version; the job above builds with the
+    # current release, so an API newer than that minimum would pass there and
+    # break everyone on the declared version. This matrix pins the floor and
+    # the current release. GOTOOLCHAIN=local forbids an automatic upgrade, so a
+    # `go` line newer than the installed toolchain fails instead of downloading
+    # one and hiding the drift.
+    #
+    # Only the cli build tag runs here: the GUI binary links GTK/WebKit (cgo)
+    # and needs system libraries, which is what the main job installs. The
+    # minimum-version risk lives in the shared Go code, which the cli build
+    # covers, and `go vet`'s stdversion check flags APIs newer than go.mod.
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        go: ["1.23", "stable"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ matrix.go }}
+
+      - name: Set up Node (frontend build)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      # package main embeds frontend/dist even for the cli tag: the assets must
+      # exist before any Go command compiles the package.
+      - name: Build the frontend (embedded assets)
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: gofmt check
+        run: |
+          bad=$(gofmt -l . | grep -v '^node_modules' | grep -v '/frontend/' || true)
+          if [ -n "$bad" ]; then echo "not gofmt-clean: $bad"; exit 1; fi
+
+      - name: Vet and test on the declared minimum
+        env:
+          GOTOOLCHAIN: local
+          GOFLAGS: -mod=readonly
+        run: |
+          go version
+          go vet -tags cli ./...
+          go test -count=1 -tags cli ./...

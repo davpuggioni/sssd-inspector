@@ -2,8 +2,15 @@ id: gpo-invalid-value
 title: ad_gpo_access_control con valore non valido
 notes: 'Difetto iniettato: ad_gpo_access_control = bogus Valori ammessi: disabled, permissive, enforcing.'
 findings:
-    - rule_id: log:invalid-gpo-value
-      severity: error
-      min_count: 1
+  - rule_id: log:invalid-gpo-value
+    severity: error
+    min_count: 1
 must_not_fire:
-    - catalog:invalid-value
+  - catalog:invalid-value
+graph_node_kinds:
+  - entity=3
+  - finding=1
+  - source=1
+graph_edge_shapes:
+  - entity_to_entity:entity->entity=3
+  - finding_to_source:finding->source=1

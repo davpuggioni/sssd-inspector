@@ -213,24 +213,31 @@ const (
 const (
 	// Dialog titles
 	TitleSelectArchive = "Select Supportconfig Archive"
-	TitleSavePDF       = "Save PDF Report"
-	TitleSaveTXT       = "Save TXT Report"
+	// TitleSelectLogDir is the -logdir counterpart: a raw SSSD log directory
+	// (or a single *.log file) is a folder, not an archive.
+	TitleSelectLogDir = "Select SSSD Log Directory"
+	TitleSavePDF      = "Save PDF Report"
+	TitleSaveTXT      = "Save TXT Report"
+	TitleSaveHTML     = "Save HTML Report"
 
 	// File filters
 	FilterSupportconfig = "Supportconfig Archives (*.txz, *.tar.xz)"
 	FilterAllFiles      = "All Files (*.*)"
 	FilterPDF           = "PDF Document (*.pdf)"
 	FilterText          = "Text Document (*.txt)"
+	FilterHTML          = "HTML Document (*.html)"
 
 	// Filter patterns
 	PatternSupportconfig = "*.txz;*.tar.xz"
 	PatternAllFiles      = "*.*"
 	PatternPDF           = "*.pdf"
 	PatternText          = "*.txt"
+	PatternHTML          = "*.html"
 
 	// Default filenames
-	DefaultPDFName = "SSSD_Analysis_Report.pdf"
-	DefaultTXTName = "SSSD_Analysis_Report.txt"
+	DefaultPDFName  = "SSSD_Analysis_Report.pdf"
+	DefaultTXTName  = "SSSD_Analysis_Report.txt"
+	DefaultHTMLName = "SSSD_Analysis_Report.html"
 	// DefaultJSONName is the default file name for the machine-readable JSON report.
 	DefaultJSONName = "SSSD_Analysis_Report.json"
 )

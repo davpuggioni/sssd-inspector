@@ -2,7 +2,8 @@
 // progress tracking. Keeps App.tsx free of imperative Wails plumbing.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { UI, ZOOM } from '../config/ui';
-import { validateArchivePath } from '../utils/fileValidation';
+import type { AnalysisMode } from '../config/ui';
+import { validateArchivePath, validateLogDirPath } from '../utils/fileValidation';
 import * as backend from '../api/backend';
 import type { ReportData } from '../api/backend';
 import type { StatusApi } from './useStatus';
@@ -13,6 +14,9 @@ export interface ProgressState {
 }
 
 export interface AnalysisApi {
+  /** What the path points at: a supportconfig or raw SSSD logs (-logdir). */
+  mode: AnalysisMode;
+  setMode: (mode: AnalysisMode) => void;
   path: string;
   setPath: (value: string) => void;
   anonymize: boolean;
@@ -30,7 +34,10 @@ export interface AnalysisApi {
   zoomOut: () => void;
   exportPdf: () => void;
   exportTxt: () => void;
+  exportHtml: () => void;
   exportJson: () => void;
+  /** When the shown report came from the on-disk session, its save time. */
+  restoredAt: string | null;
 }
 
 const INITIAL_PROGRESS: ProgressState = { message: 'Starting analysis...', percentage: 0 };
@@ -41,11 +48,13 @@ function errorText(error: unknown): string {
 
 export function useAnalysis(status: StatusApi): AnalysisApi {
   const { show } = status;
+  const [mode, setMode] = useState<AnalysisMode>('supportconfig');
   const [path, setPath] = useState('');
   const [anonymize, setAnonymize] = useState(false);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<ProgressState | null>(null);
   const [report, setReport] = useState<ReportData | null>(null);
+  const [restoredAt, setRestoredAt] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1.0);
   // Whether an analysis is in flight. A ref, not state: the progress event
@@ -64,6 +73,24 @@ export function useAnalysis(status: StatusApi): AnalysisApi {
     setProgress({ message, percentage });
   }), []);
 
+  // Reopen the last analysis. The Go side only ever stores anonymized reports,
+  // so what comes back is safe to show; a corrupt or foreign-version file
+  // returns an error, which is surfaced instead of being mistaken for a cold
+  // start (a cache that stopped working must not look empty).
+  useEffect(() => {
+    void backend.loadLastSession()
+      .then((state) => {
+        if (!state || !state.report || !state.report.timestamp) {
+          return;
+        }
+        setReport(state.report);
+        setRestoredAt(state.saved_at ?? null);
+      })
+      .catch((err) => {
+        show(`The saved analysis was ignored: ${errorText(err)}`, 'warning');
+      });
+  }, [show]);
+
   // Definitions skipped while loading are reported by the backend; without this
   // banner a dropped rule file would be invisible (M0 gate).
   useEffect(() => backend.onDefinitionsWarning((diagnostics) => {
@@ -75,17 +102,26 @@ export function useAnalysis(status: StatusApi): AnalysisApi {
     }
   }), [show]);
 
+  const validateForMode = useCallback(
+    (candidate: string) => (mode === 'logdir' ? validateLogDirPath(candidate) : validateArchivePath(candidate)),
+    [mode],
+  );
+
   const warnAboutExtension = useCallback((candidate: string) => {
-    const validation = validateArchivePath(candidate);
+    const validation = validateForMode(candidate);
     if (!validation.isValid) {
       show(validation.message, 'warning');
     }
-  }, [show]);
+  }, [show, validateForMode]);
 
   const browse = useCallback(() => {
     void (async () => {
       try {
-        const selected = await backend.openFileBrowser();
+        // Raw-log mode points at a directory, which the archive file filter
+        // cannot select.
+        const selected = mode === 'logdir'
+          ? await backend.openDirectoryBrowser()
+          : await backend.openFileBrowser();
         if (selected) {
           setPath(selected);
           warnAboutExtension(selected);
@@ -94,7 +130,7 @@ export function useAnalysis(status: StatusApi): AnalysisApi {
         show(`Failed to open file browser: ${errorText(err)}`, 'error');
       }
     })();
-  }, [show, warnAboutExtension]);
+  }, [mode, show, warnAboutExtension]);
 
   const acceptDroppedPath = useCallback((dropped: string) => {
     setPath(dropped);
@@ -105,10 +141,12 @@ export function useAnalysis(status: StatusApi): AnalysisApi {
     void (async () => {
       const target = path.trim();
       if (!target) {
-        show('Please select a supportconfig file to analyze', 'warning');
+        show(mode === 'logdir'
+          ? 'Please select a directory of SSSD logs to analyze'
+          : 'Please select a supportconfig file to analyze', 'warning');
         return;
       }
-      const validation = validateArchivePath(target);
+      const validation = validateForMode(target);
       if (!validation.isValid) {
         show(validation.message, 'warning');
         return;
@@ -120,10 +158,23 @@ export function useAnalysis(status: StatusApi): AnalysisApi {
       setReport(null);
       setError(null);
       try {
-        const result = await backend.analyze(target, anonymize);
+        const result = mode === 'logdir'
+          ? await backend.analyzeLogDir(target, anonymize)
+          : await backend.analyze(target, anonymize);
         setReport(result);
+        setRestoredAt(null);
         setZoom(1.0);
         show('Analysis completed successfully', 'success');
+        // Remember the run so a restart reopens it. Only an anonymized result
+        // is persisted (enforced again in Go); a failure to save must not
+        // invalidate a successful analysis, so it is only reported.
+        if (anonymize) {
+          try {
+            await backend.saveLastSession(result, true);
+          } catch (saveError) {
+            show(`The analysis was not saved for the next session: ${errorText(saveError)}`, 'warning');
+          }
+        }
       } catch (err) {
         const message = errorText(err);
         setError(message);
@@ -134,7 +185,7 @@ export function useAnalysis(status: StatusApi): AnalysisApi {
         setBusy(false);
       }
     })();
-  }, [anonymize, path, show]);
+  }, [anonymize, mode, path, show, validateForMode]);
 
   const zoomIn = useCallback(() => {
     setZoom((current) => Math.min(ZOOM.MAX, Math.round((current + ZOOM.STEP) * 10) / 10));
@@ -182,6 +233,7 @@ export function useAnalysis(status: StatusApi): AnalysisApi {
   );
 
   const exportTxt = useCallback(() => saveWith('Text', backend.saveTxt), [saveWith]);
+  const exportHtml = useCallback(() => saveWith('HTML', backend.saveHtml), [saveWith]);
   const exportJson = useCallback(() => saveWith('JSON', backend.saveJson), [saveWith]);
 
   const analyzeLabel = busy
@@ -191,7 +243,8 @@ export function useAnalysis(status: StatusApi): AnalysisApi {
     : UI.BUTTONS.ANALYZE;
 
   return {
-    path, setPath, anonymize, setAnonymize, busy, progress, report, error, zoom,
-    analyzeLabel, browse, run, acceptDroppedPath, zoomIn, zoomOut, exportPdf, exportTxt, exportJson,
+    mode, setMode, path, setPath, anonymize, setAnonymize, busy, progress, report, error, zoom,
+    analyzeLabel, browse, run, acceptDroppedPath, zoomIn, zoomOut, exportPdf, exportTxt, exportHtml,
+    exportJson, restoredAt,
   };
 }

@@ -2,6 +2,13 @@ id: domain-invalid-provider
 title: 'id_provider = krb5: valore non valido'
 notes: 'Difetto iniettato: id_provider = krb5. krb5 NON e'' un id_provider (e'' auth_provider): SSSD non avvia il dominio.'
 findings:
-    - rule_id: domain:invalid-id-provider
-      severity: error
-      min_count: 1
+  - rule_id: domain:invalid-id-provider
+    severity: error
+    min_count: 1
+graph_node_kinds:
+  - entity=2
+  - finding=1
+  - source=1
+graph_edge_shapes:
+  - entity_to_entity:entity->entity=1
+  - finding_to_source:finding->source=1

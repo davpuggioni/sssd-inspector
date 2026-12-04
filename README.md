@@ -52,6 +52,7 @@ The license note is also printed at the bottom of every generated report.
 - **PII Anonymization** — Built-in redaction of IPv4/IPv6, MAC, email, domain/realm, hostname (FQDN, short and syslog forms) for safe report sharing; opt-in via `-anonymize` (CLI) or the GUI checkbox; provenance fields (`source_key`/`source_path`) are redacted while keeping the actionable `domain/` section structure
 
 ### Raw SSSD Log Mode (`-logdir`)
+- **Available in the CLI and the GUI** — `-logdir <path>` on the terminal, or the **SSSD logs** entry of the GUI's analysis mode selector (the same analysis, the same path resolution and the same error messages)
 - **No supportconfig needed** — analyze `*.log` files directly (e.g. `/var/log/sssd/sssd_<domain>.log`, `ldap_child.log`, `krb5_child.log`), including rotated variants (`*.log.N`, `*.log-<date>`)
 - **Same engines as supportconfig mode** — single-pass pattern scan, timeline, temporal clusters, KB suggestions, root-cause sequence correlation, executive summary, correlation graph
 - **Honest about the unknown** — fields that can only come from a supportconfig are reported as `N/A (raw log mode)` instead of being guessed; supportconfig-only findings (e.g. *sssd.conf not found*) are never emitted
@@ -405,11 +406,13 @@ wails build -platform linux/amd64 -tags webkit2_41 -ldflags "-w -s" -clean 2>&1
 ### Workflow
 
 1. **Open the application** — A native window appears with the SSSD Inspector interface
-2. **Select a file** — Click "Browse..." or drag a supportconfig.txz (or an already-extracted supportconfig directory) into the input field
-3. **Configure options** — Check "Anonymize PII" if you need to redact sensitive information
-4. **Start analysis** — Click "Analyze" (or `Ctrl+Enter`) and watch the progress bar fill in real-time
-5. **Review results** — Browse through system info, problems, warnings, error details, timeline, KB articles (each with the log lines that matched) and the correlation graph
-6. **Export** — Click "Export PDF" (print-ready via browser dialog), "Export TXT" or "Export JSON" for the report file
+2. **Pick the input type** — the mode selector next to the path switches between **Supportconfig** (`-analyze`) and **SSSD logs** (`-logdir`, a directory of `*.log` files or a single log file); "Browse..." then opens the archive picker or the directory picker accordingly
+3. **Select a file** — Click "Browse..." or drag a supportconfig.txz (or an already-extracted supportconfig directory) into the input field
+4. **Configure options** — Check "Anonymize PII" if you need to redact sensitive information
+5. **Start analysis** — Click "Analyze" (or `Ctrl+Enter`) and watch the progress bar fill in real-time
+6. **Review results** — Browse through system info, problems, warnings, error details, timeline, KB articles (each with the log lines that matched) and the correlation graph. In raw-log mode the system fields report "N/A (raw log mode)": there is no supportconfig to read them from
+7. **Export** — Click "Export PDF" (print-ready via browser dialog), "Export TXT", "Export HTML" (the same standalone file the CLI writes with `-html`) or "Export JSON" for the report file
+8. **Resume later** — an anonymized analysis is remembered on disk (`~/.config/sssd-inspector/last-analysis.json`), so restarting the application reopens the last report; a report analyzed without "Anonymize PII" is never written there
 
 ### Definitions Studio (`Ctrl+2`)
 
@@ -446,6 +449,14 @@ the same Go service the `-definitions-info`, `-validate-rules` and
 | `Ctrl+P` | Export PDF report |
 | `Ctrl+S` | Export TXT report |
 | `Ctrl+J` | Export JSON report |
+| `Ctrl+H` | Export HTML report |
+
+### Scripted checks
+
+`make check` reproduces the whole CI (gofmt, `go vet` in both build modes,
+vitest, the Go tests with and without the `cli` tag, and the two CLI smoke
+tests) in one command; `make race` adds the race detector. See
+[docs/development.md](docs/development.md#running-tests).
 
 ---
 

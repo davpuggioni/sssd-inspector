@@ -185,10 +185,23 @@ export function mockBackend(overrides: Record<string, unknown> = {}) {
     events,
     backendAvailable: vi.fn(() => true),
     analyze: vi.fn(async () => makeReport()),
+    // Raw-log mode: the system-level fields are explicitly N/A, so a test that
+    // expects a supportconfig report cannot pass by accident.
+    analyzeLogDir: vi.fn(async () => makeReport({
+      hostname: 'N/A (raw log mode)',
+      sssd_service: 'N/A (raw log mode)',
+      kernel_version: 'N/A (raw log mode)',
+    })),
     openFileBrowser: vi.fn(async () => ''),
+    openDirectoryBrowser: vi.fn(async () => ''),
     savePdf: vi.fn(async () => 'report.pdf'),
     saveTxt: vi.fn(async () => 'report.txt'),
     saveJson: vi.fn(async () => 'report.json'),
+    saveHtml: vi.fn(async () => 'report.html'),
+    saveLastSession: vi.fn(async () => '/home/u/.config/sssd-inspector/last-analysis.json'),
+    // Cold start by default: a stored report would make every test start with
+    // a result on screen. Tests that exercise the restore override this.
+    loadLastSession: vi.fn(async () => ({ version: 1, saved_at: '', report: { timestamp: '' } })),
     listDefinitions: vi.fn(async () => makeInventory()),
     validateRuleYaml: vi.fn(async () => makeValidation(true)),
     readRuleYaml: vi.fn(async () => ({ path: '/home/u/.sssd-inspector/rules.yaml', scope: 'user', exists: false, bytes: 0, content: '' })),
@@ -215,7 +228,7 @@ export function mockBackend(overrides: Record<string, unknown> = {}) {
       return true;
     }),
     severityLabel: (severity: number | undefined) => (['warning', 'error', 'critical'] as const)[severity ?? 0] ?? 'warning',
-    CANCELLED: 'cancelled',
+    CANCELLED: 'operation cancelled',
     SCOPE_USER: 'user',
     SCOPE_SYSTEM: 'system',
     ...overrides,

@@ -14,10 +14,10 @@ import type { MouseEvent as ReactMouseEvent } from 'react';
 import type { CorrelationGraph as GraphPayload } from '../../api/backend';
 import { severityLabel } from '../../api/backend';
 import { listOf } from '../../utils/payload';
-import { SEV_FILL, adjacency, canvasSize, layoutGraph } from './correlationGraph';
+import { LABEL_FONT_SIZE, LABEL_GAP, SEV_FILL, adjacency, canvasSize, layoutGraph, shortLabel } from './correlationGraph';
 import type { LayoutEdge, LayoutNode } from './correlationGraph';
+import { downloadBlob, prepareGraphExport, svgToPng } from './graphExport';
 
-const MAX_LABEL = 34;
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 8;
 
@@ -30,10 +30,6 @@ interface ViewBox {
 
 export interface CorrelationGraphProps {
   graph: GraphPayload;
-}
-
-function shortLabel(s: string): string {
-  return s.length > MAX_LABEL ? `${s.slice(0, MAX_LABEL - 1)}…` : s;
 }
 
 function shapeOf(node: LayoutNode) {
@@ -134,6 +130,10 @@ export function CorrelationGraph({ graph }: CorrelationGraphProps) {
   // A dragged node is kept in state so it re-renders; the layout itself comes
   // from useMemo and is never mutated in place.
   const [dragged, setDragged] = useState<{ id: string; x: number; y: number } | null>(null);
+
+  // The export writes a file and says what happened: a silent click on a
+  // headless or locked-down environment looks like a broken button.
+  const [exportNote, setExportNote] = useState<string | null>(null);
 
   const svgRef = useRef<SVGSVGElement>(null);
   const dragState = useRef<{ id: string; offsetX: number; offsetY: number } | null>(null);
@@ -244,6 +244,32 @@ export function CorrelationGraph({ graph }: CorrelationGraphProps) {
     event.preventDefault();
   };
 
+  const exportSvg = useCallback(() => {
+    const prepared = prepareGraphExport(svgRef.current);
+    if (!prepared) {
+      setExportNote('there is no graph to export');
+      return;
+    }
+    downloadBlob('correlation-graph.svg', new Blob([prepared.markup], { type: 'image/svg+xml' }));
+    setExportNote('correlation-graph.svg downloaded');
+  }, []);
+
+  const exportPng = useCallback(() => {
+    void (async () => {
+      const prepared = prepareGraphExport(svgRef.current);
+      if (!prepared) {
+        setExportNote('there is no graph to export');
+        return;
+      }
+      try {
+        downloadBlob('correlation-graph.png', await svgToPng(prepared));
+        setExportNote('correlation-graph.png downloaded');
+      } catch (err) {
+        setExportNote(err instanceof Error ? err.message : String(err));
+      }
+    })();
+  }, []);
+
   const toggleSeverity = (sev: number) => setVisible((current) => {
     const next = new Set(current);
     if (next.has(sev)) {
@@ -268,7 +294,16 @@ export function CorrelationGraph({ graph }: CorrelationGraphProps) {
         <button type="button" className="corr-zoom-btn" title="Zoom in (+)" onClick={() => zoomBy(1 / 1.3)}>＋</button>
         <button type="button" className="corr-zoom-btn" title="Zoom out (−)" onClick={() => zoomBy(1.3)}>－</button>
         <button type="button" className="corr-zoom-btn" title="Reset view (0)" onClick={reset}>⤢</button>
+        <button type="button" className="corr-zoom-btn corr-export-btn" title="Download the graph as SVG" onClick={exportSvg}>
+          SVG
+        </button>
+        <button type="button" className="corr-zoom-btn corr-export-btn" title="Download the graph as PNG" onClick={exportPng}>
+          PNG
+        </button>
         <span className="corr-zoom-hint">wheel = zoom · drag background = pan · drag node = move</span>
+        {exportNote !== null && (
+          <span className="corr-export-note" role="status">{exportNote}</span>
+        )}
       </div>
 
       <div
@@ -343,16 +378,60 @@ export function CorrelationGraph({ graph }: CorrelationGraphProps) {
               opacity={dimmed(node.id) ? 0.15 : 1}
               style={filteredOut(node) ? { display: 'none' } : undefined}
               onMouseDown={(event) => startNodeDrag(event, node)}
+              tabIndex={0}
+              role="button"
+              aria-label={`${node.kind}: ${node.label}`}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  setSelected(node.id);
+                }
+              }}
+              onFocus={() => setHovered(node.id)}
+              onBlur={() => setHovered(null)}
             >
               <title>{node.label}</title>
               {shapeOf(node)}
-              <text className="corr-node-label" x={node.r + 6} y="4" fill="#ddd" fontSize="11">
+              <text className="corr-node-label" x={node.r + LABEL_GAP} y="4" fill="#ddd" fontSize={LABEL_FONT_SIZE}>
                 {shortLabel(node.label)}
               </text>
             </g>
           ))}
         </svg>
       </div>
+
+      <details className="corr-data-view" data-testid="corr-data-view">
+        <summary>Data view ({nodeCount} node(s), {edges.length} relationship(s))</summary>
+        <table>
+          <caption>Nodes</caption>
+          <thead>
+            <tr><th>Kind</th><th>Label</th><th>Severity</th></tr>
+          </thead>
+          <tbody>
+            {positioned.map((node) => (
+              <tr key={node.id}>
+                <td>{node.kind}</td>
+                <td>{node.label}</td>
+                <td>{severityLabel(node.severity)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <table>
+          <caption>Relationships</caption>
+          <thead>
+            <tr><th>From</th><th>To</th></tr>
+          </thead>
+          <tbody>
+            {edges.map((edge) => (
+              <tr key={`${edge.from}->${edge.to}`}>
+                <td>{byId.get(edge.from)?.label ?? edge.from}</td>
+                <td>{byId.get(edge.to)?.label ?? edge.to}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
 
       {selectedNode ? <DetailPanel node={selectedNode} /> : null}
     </div>

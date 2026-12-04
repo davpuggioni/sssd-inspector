@@ -2,6 +2,11 @@ id: krb5-no-default-realm
 title: Provider AD senza default_realm in krb5.conf
 notes: 'Difetto iniettato: rimosso [libdefaults] default_realm L''host non puo'' ottenere ticket, quindi il join non e'' completo.'
 findings:
-    - rule_id: correlate:krb5-no-realm
-      severity: critical
-      min_count: 1
+  - rule_id: correlate:krb5-no-realm
+    severity: critical
+    min_count: 1
+graph_node_kinds:
+  - entity=2
+  - finding=1
+graph_edge_shapes:
+  - entity_to_entity:entity->entity=1

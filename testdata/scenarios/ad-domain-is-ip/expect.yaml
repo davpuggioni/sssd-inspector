@@ -1,7 +1,15 @@
 id: ad-domain-is-ip
-title: 'ad_domain impostato a un indirizzo IP invece che al nome DNS del dominio AD'
+title: ad_domain impostato a un indirizzo IP invece che al nome DNS del dominio AD
 notes: 'Difetto iniettato: ad_domain = 192.0.2.10 (IP di documentazione RFC5737) al posto del DNS domain.'
 findings:
   - rule_id: log:ad-domain-unresolvable
     severity: error
     min_count: 1
+graph_node_kinds:
+  - entity=3
+  - finding=1
+  - source=1
+graph_edge_shapes:
+  - entity_to_entity:entity->entity=3
+  - entity_to_finding:entity->finding=1
+  - finding_to_source:finding->source=1

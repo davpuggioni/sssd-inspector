@@ -1,9 +1,14 @@
 id: catalog-sssd-cert
 title: 'sssd certificate_verification: valore non ammesso'
-notes: "Difetto iniettato: certificate_verification = fips1 (i valori ammessi sono mandatory e never). Il validatore deve segnalare catalog:certificate_verification."
+notes: 'Difetto iniettato: certificate_verification = fips1 (i valori ammessi sono mandatory e never). Il validatore deve segnalare catalog:certificate_verification.'
 findings:
   - rule_id: catalog:invalid-value
     severity: warning
     min_count: 1
-
-
+graph_node_kinds:
+  - entity=3
+  - finding=1
+  - source=1
+graph_edge_shapes:
+  - entity_to_entity:entity->entity=3
+  - finding_to_source:finding->source=1

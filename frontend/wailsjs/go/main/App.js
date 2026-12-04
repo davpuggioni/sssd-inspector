@@ -6,6 +6,10 @@ export function Analyze(arg1, arg2) {
   return window['go']['main']['App']['Analyze'](arg1, arg2);
 }
 
+export function AnalyzeLogDir(arg1, arg2) {
+  return window['go']['main']['App']['AnalyzeLogDir'](arg1, arg2);
+}
+
 export function GetCatalogInfo() {
   return window['go']['main']['App']['GetCatalogInfo']();
 }
@@ -18,12 +22,20 @@ export function ListDefinitions() {
   return window['go']['main']['App']['ListDefinitions']();
 }
 
+export function LoadLastSession() {
+  return window['go']['main']['App']['LoadLastSession']();
+}
+
 export function OpenCatalogFile() {
   return window['go']['main']['App']['OpenCatalogFile']();
 }
 
 export function OpenDefinitionsRoot(arg1) {
   return window['go']['main']['App']['OpenDefinitionsRoot'](arg1);
+}
+
+export function OpenDirectoryBrowser() {
+  return window['go']['main']['App']['OpenDirectoryBrowser']();
 }
 
 export function OpenFileBrowser() {
@@ -34,8 +46,16 @@ export function ReadRuleYAML(arg1) {
   return window['go']['main']['App']['ReadRuleYAML'](arg1);
 }
 
+export function SaveHTML(arg1) {
+  return window['go']['main']['App']['SaveHTML'](arg1);
+}
+
 export function SaveJSON(arg1) {
   return window['go']['main']['App']['SaveJSON'](arg1);
+}
+
+export function SaveLastSession(arg1, arg2) {
+  return window['go']['main']['App']['SaveLastSession'](arg1, arg2);
 }
 
 export function SavePDF(arg1) {

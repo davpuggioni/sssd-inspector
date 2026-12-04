@@ -1,9 +1,14 @@
 id: catalog-cache-cred
 title: 'domain cache_credentials: valore non booleano'
-notes: "Difetto iniettato: cache_credentials = definitely (solo true/false accettati). Il validatore deve segnalare catalog:cache_credentials."
+notes: 'Difetto iniettato: cache_credentials = definitely (solo true/false accettati). Il validatore deve segnalare catalog:cache_credentials.'
 findings:
   - rule_id: catalog:invalid-value
     severity: warning
     min_count: 1
-
-
+graph_node_kinds:
+  - entity=3
+  - finding=1
+  - source=1
+graph_edge_shapes:
+  - entity_to_entity:entity->entity=3
+  - finding_to_source:finding->source=1

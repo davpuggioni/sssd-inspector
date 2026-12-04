@@ -216,3 +216,77 @@ describe('App — Wails events', () => {
   });
 });
 
+describe('App — HTML export and the saved session', () => {
+  async function analyze(user: ReturnType<typeof userEvent.setup>) {
+    await user.type(screen.getByLabelText('Supportconfig path'), '/tmp/supportconfig.txz');
+    await user.click(screen.getByRole('button', { name: 'Analyze' }));
+    await screen.findByRole('heading', { name: 'Analysis Report' });
+  }
+
+  it('exports the standalone HTML report the CLI also writes', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await analyze(user);
+
+    await user.click(screen.getByRole('button', { name: /Export HTML/ }));
+    await waitFor(() => expect(backend.saveHtml).toHaveBeenCalledTimes(1));
+    expect(backend.saveHtml).toHaveBeenCalledWith(expect.objectContaining({ timestamp: '2026-09-29 10:00:00' }));
+    expect(await screen.findByText(/HTML report saved to: report\.html/)).toBeInTheDocument();
+  });
+
+  it('reports a cancelled export as cancelled, not as a saved path', async () => {
+    const user = userEvent.setup();
+    // constants.ErrCancelled in Go; a different string here made a cancelled
+    // save look like a success pointing at a path named "operation cancelled".
+    backend.saveTxt.mockResolvedValueOnce('operation cancelled');
+    render(<App />);
+    await analyze(user);
+
+    await user.click(screen.getByRole('button', { name: /Export TXT/ }));
+    expect(await screen.findByText('Export cancelled')).toBeInTheDocument();
+  });
+
+  it('reopens the last anonymized analysis at start', async () => {
+    backend.loadLastSession.mockResolvedValueOnce({
+      version: 1,
+      saved_at: '2026-10-02T08:00:00Z',
+      report: makeReport(),
+    });
+    render(<App />);
+
+    expect(await screen.findByText(/Restored the last anonymized analysis saved on 2026-10-02T08:00:00Z/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Analysis Report' })).toBeInTheDocument();
+  });
+
+  it('surfaces a saved analysis that could not be read', async () => {
+    backend.loadLastSession.mockRejectedValueOnce(new Error('the saved session is not readable JSON'));
+    render(<App />);
+
+    const banner = await screen.findByTestId('status-message');
+    expect(banner).toHaveTextContent('The saved analysis was ignored');
+    expect(banner).toHaveClass('status-warning');
+    expect(screen.getByText('Waiting for supportconfig file...')).toBeInTheDocument();
+  });
+
+  it('remembers an anonymized run and never an unscrubbed one', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole('checkbox', { name: /Anonymize PII/ }));
+    await analyze(user);
+
+    await waitFor(() => expect(backend.saveLastSession).toHaveBeenCalledTimes(1));
+    expect(backend.saveLastSession).toHaveBeenCalledWith(
+      expect.objectContaining({ timestamp: '2026-09-29 10:00:00' }),
+      true,
+    );
+
+    // A second run without anonymization must not add another save: the file
+    // would carry the customer's hostname.
+    await user.click(screen.getByRole('checkbox', { name: /Anonymize PII/ }));
+    await analyze(user);
+    await waitFor(() => expect(backend.analyze).toHaveBeenCalledTimes(2));
+    expect(backend.saveLastSession).toHaveBeenCalledTimes(1);
+  });
+});
+

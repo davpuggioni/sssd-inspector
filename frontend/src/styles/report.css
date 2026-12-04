@@ -1051,6 +1051,20 @@
 }
 .corr-zoom-btn:hover { background: #3a3a44; border-color: #666; }
 .corr-zoom-hint { font-size: 0.75rem; color: #888; margin-left: 0.5rem; }
+.corr-export-btn { min-width: 2.9rem; font-size: 0.8rem; }
+.corr-export-note { font-size: 0.75rem; color: #9ecbff; margin-left: 0.5rem; }
+
+/* Text alternative to the canvas: the same nodes and relationships, reachable
+   by a screen reader and copy-pasteable into a ticket. */
+.corr-data-view { margin-top: 1rem; font-size: 0.85em; }
+.corr-data-view summary { cursor: pointer; color: #9ecbff; }
+.corr-data-view table { width: 100%; border-collapse: collapse; margin-top: 0.5rem; }
+.corr-data-view caption { text-align: left; color: #bbb; padding: 0.25rem 0; }
+.corr-data-view th, .corr-data-view td {
+  text-align: left; padding: 0.25rem 0.5rem; border-bottom: 1px solid #333;
+}
+.corr-data-view th { color: #ddd; font-weight: 600; }
+.corr-data-view td { color: #bbb; }
 
 .dark-mode .corr-canvas { background: #121212; border-color: #333; }
 .dark-mode .corr-svg { background: #121218; }
@@ -1058,7 +1072,7 @@
 .dark-mode .corr-node-label { stroke: #121218; }
 
 @media print {
-  .corr-graph-section, .corr-filters, .corr-detail, .corr-zoombar { display: none; }
+  .corr-graph-section, .corr-filters, .corr-detail, .corr-zoombar, .corr-export-note { display: none; }
   .corr-svg { background: #fff; }
   .exec-score,
   .exec-headline,

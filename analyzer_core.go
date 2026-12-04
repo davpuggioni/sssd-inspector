@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -370,6 +371,84 @@ func parentDomain(v string) string {
 	return v[first+1:]
 }
 
+// sssdDomainSection and sssdDomainsLine extract the domains an sssd.conf
+// declares: the "domains = a, b" list and every "[domain/<name>]" section
+// header. They are the domains the report names but no ReportData field
+// carries, so they need their own redaction list.
+var (
+	sssdDomainSection = regexp.MustCompile(`(?m)^[ \t]*\[domain/([^\]]+)\]`)
+	sssdDomainsLine   = regexp.MustCompile(`(?m)^[ \t]*domains[ \t]*=[ \t]*(.+?)[ \t]*$`)
+)
+
+// sssdDomainsInConfig returns the distinct domains declared by an sssd.conf.
+// Values that are not domain-shaped (an IP, a bare label, a placeholder) are
+// ignored: replacing them would corrupt unrelated text without hiding an
+// identity.
+func sssdDomainsInConfig(conf string) []string {
+	seen := map[string]bool{}
+	var out []string
+	add := func(value string) {
+		value = strings.TrimSpace(strings.Trim(value, `"'`))
+		if !strings.Contains(value, ".") || strings.HasPrefix(value, "[") {
+			return
+		}
+		if !isRedactableToken(value) || seen[value] {
+			return
+		}
+		// An IP address is already handled by the IP rule; treating it as a
+		// domain name would only produce a confusing placeholder.
+		if strings.Trim(value, "0123456789.") == "" {
+			return
+		}
+		seen[value] = true
+		out = append(out, value)
+	}
+	for _, m := range sssdDomainSection.FindAllStringSubmatch(conf, -1) {
+		add(strings.SplitN(m[1], "/", 2)[0])
+	}
+	for _, m := range sssdDomainsLine.FindAllStringSubmatch(conf, -1) {
+		for _, part := range strings.Split(m[1], ",") {
+			add(part)
+		}
+	}
+	return out
+}
+
+// domainRedaction is one literal to replace and what replaces it. Case
+// variants are separate entries because a realm is uppercase and a hostname
+// lowercase, and the replacement has to keep the case it found.
+type domainRedaction struct{ value, replacement string }
+
+// sssdDomainRedactions expands the domains declared in sssd.conf into the
+// literals maskString must replace: each domain, its uppercase form, and the
+// parent domain (a host named "dc01.a.example.test" contains the parent, not
+// the listed sub-domain).
+//
+// Built once per report, not per string: maskString runs over every field.
+// Longer values come first so "a.example.test" is not half-replaced by the
+// shorter "example.test" before its own rule applies.
+func sssdDomainRedactions(domains []string) []domainRedaction {
+	seen := map[string]bool{}
+	var out []domainRedaction
+	add := func(value, replacement string) {
+		if value == "" || seen[value] {
+			return
+		}
+		seen[value] = true
+		out = append(out, domainRedaction{value, replacement})
+	}
+	for _, domain := range domains {
+		add(domain, constants.DomainReplacement)
+		add(strings.ToUpper(domain), strings.ToUpper(constants.DomainReplacement))
+		if parent := parentDomain(domain); parent != "" {
+			add(parent, constants.DomainReplacement)
+			add(strings.ToUpper(parent), strings.ToUpper(constants.DomainReplacement))
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return len(out[i].value) > len(out[j].value) })
+	return out
+}
+
 // applyRedactToken replaces value (and its case variants — realms are
 // uppercase, syslog hosts lowercase) with placeholder. Values without a dot
 // are matched on word boundaries so a short hostname never clobbers a longer
@@ -413,6 +492,14 @@ func anonymizeReport(r *ReportData, dirPath string, extraTokens ...redactToken) 
 	origRealm := r.KerberosRealm
 	origAdDomain := r.AdDomain
 	origHostname := r.Hostname
+
+	// Domains that exist only inside sssd.conf were never redacted: the
+	// fields above are the DNS search domain and ad_domain, so a domain named
+	// only by "[domain/<name>]" or by the "domains = a, b" list survived in
+	// the config snippet, in finding messages, in provenance keys
+	// ("domain/<name>.<key>") and in the graph entities. Collect them from the
+	// raw config BEFORE any field is masked.
+	origSSSDDomains := sssdDomainRedactions(sssdDomainsInConfig(r.SSSDConfigSnippet))
 
 	// Hostname fallback chain: report.Hostname comes from "Hostname:" in
 	// basic-environment.txt, but minimal or GDPR-restricted supportconfigs may
@@ -520,6 +607,9 @@ func anonymizeReport(r *ReportData, dirPath string, extraTokens ...redactToken) 
 				s = strings.ReplaceAll(s, strings.ToUpper(parent), "EXAMPLE.COM")
 				s = strings.ReplaceAll(s, strings.ToLower(parent), "example.com")
 			}
+		}
+		for _, redaction := range origSSSDDomains {
+			s = strings.ReplaceAll(s, redaction.value, redaction.replacement)
 		}
 		if isRedactableToken(origHostname) {
 			s = strings.ReplaceAll(s, origHostname, "redacted-host")

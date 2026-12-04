@@ -694,6 +694,17 @@ body {
   box-shadow: 0 0 0 2px rgba(233, 69, 96, 0.25);
 }
 
+.dark-mode .mode-select {
+  background-color: #16213e;
+  color: #e0e0e0;
+  border-color: #0f3460;
+}
+
+.dark-mode .mode-select:focus {
+  border-color: #e94560;
+  box-shadow: 0 0 0 2px rgba(233, 69, 96, 0.25);
+}
+
 .dark-mode .btn-primary {
   background-color: #e94560;
   border-color: #e94560;

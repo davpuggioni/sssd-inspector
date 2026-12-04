@@ -4,21 +4,31 @@ import {main} from '../models';
 
 export function Analyze(arg1:string,arg2:boolean):Promise<main.ReportData>;
 
+export function AnalyzeLogDir(arg1:string,arg2:boolean):Promise<main.ReportData>;
+
 export function GetCatalogInfo():Promise<main.CatalogInfo>;
 
 export function InstallCatalog(arg1:string,arg2:string):Promise<main.DefinitionSaveResult>;
 
 export function ListDefinitions():Promise<main.DefinitionsInventory>;
 
+export function LoadLastSession():Promise<main.SessionState>;
+
 export function OpenCatalogFile():Promise<string>;
 
 export function OpenDefinitionsRoot(arg1:string):Promise<void>;
+
+export function OpenDirectoryBrowser():Promise<string>;
 
 export function OpenFileBrowser():Promise<string>;
 
 export function ReadRuleYAML(arg1:string):Promise<main.RuleDocument>;
 
+export function SaveHTML(arg1:main.ReportData):Promise<string>;
+
 export function SaveJSON(arg1:main.ReportData):Promise<string>;
+
+export function SaveLastSession(arg1:main.ReportData,arg2:boolean):Promise<string>;
 
 export function SavePDF(arg1:string):Promise<string>;
 

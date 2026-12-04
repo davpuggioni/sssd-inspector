@@ -1,9 +1,14 @@
 id: catalog-kcm-uid
 title: 'kcm max_uid_ccaches: valore non intero'
-notes: "Difetto iniettato: max_uid_ccaches = many (deve essere un intero). Il validatore deve segnalare catalog:max_uid_ccaches."
+notes: 'Difetto iniettato: max_uid_ccaches = many (deve essere un intero). Il validatore deve segnalare catalog:max_uid_ccaches.'
 findings:
   - rule_id: catalog:invalid-value
     severity: warning
     min_count: 1
-
-
+graph_node_kinds:
+  - entity=3
+  - finding=1
+  - source=1
+graph_edge_shapes:
+  - entity_to_entity:entity->entity=3
+  - finding_to_source:finding->source=1

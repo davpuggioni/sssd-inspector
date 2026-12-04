@@ -93,9 +93,20 @@ function shim() {
   const ok = (value) => () => Promise.resolve(value);
   const listeners = {};
 
+  // Raw-log mode: the same fixture with the system fields the supportconfig
+  // would have provided marked N/A, exactly as AnalyzeLogsOnly returns them.
+  const rawLogReport = {
+    ...report,
+    hostname: 'N/A (raw log mode)',
+    sssd_service: 'N/A (raw log mode)',
+    kernel_version: 'N/A (raw log mode)',
+  };
+
   window.go = { main: { App: {
     Analyze: ok(report),
+    AnalyzeLogDir: ok(rawLogReport),
     OpenFileBrowser: ok('/tmp/supportconfig.txz'),
+    OpenDirectoryBrowser: ok('/var/log/sssd'),
     SaveTXT: ok('report.txt'),
     SaveJSON: ok('report.json'),
     SavePDF: ok('report.pdf'),
@@ -150,6 +161,18 @@ function shim() {
       document.querySelector('#anonymizeCheck').click();
       byText('button', 'Analyze').click();
       (listeners['analyze-progress'] || []).forEach((cb) => cb('Scanning SSSD logs', 40));
+    }, 150);
+  } else if (scene === 'logdir') {
+    // Raw-log mode: switching the selector must relabel the input, and Analyze
+    // must reach AnalyzeLogDir rather than Analyze (the stub returns a report
+    // whose system fields are N/A, so a report rendered without the switch is
+    // visibly wrong).
+    setTimeout(() => {
+      const select = document.querySelector('#analysisMode');
+      select.value = 'logdir';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      type(document.querySelector('#filePath'), '/var/log/sssd');
+      byText('button', 'Analyze').click();
     }, 150);
   } else if (scene === 'studio') {
     setTimeout(() => byText('button', 'Definitions Studio').click(), 150);
@@ -207,6 +230,11 @@ const scenes = [
     ['sssd.conf snippet', 'View sssd.conf'],
     ['catalog provenance row', 'Option Catalog'],
     ['correlation graph', 'Correlation Graph'],
+  ] },
+  { name: 'logdir', markers: [
+    ['mode selector', 'analysisMode'],
+    ['raw-log report', 'N/A (raw log mode)'],
+    ['report heading', 'Analysis Report'],
   ] },
   { name: 'graph', markers: [
     ['graph section', 'Correlation Graph'],

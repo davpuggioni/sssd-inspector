@@ -5,3 +5,9 @@ findings:
   - rule_id: correlate:tls-before-sasl
     severity: error
     min_count: 1
+graph_node_kinds:
+  - entity=3
+  - finding=7
+graph_edge_shapes:
+  - entity_to_entity:entity->entity=3
+  - entity_to_finding:entity->finding=6

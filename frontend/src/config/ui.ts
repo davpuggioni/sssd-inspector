@@ -12,16 +12,31 @@ export const UI = {
     ANALYZE: 'Analyze',
     EXPORT_PDF: '📄 Export PDF',
     EXPORT_TXT: '📝 Export TXT',
+    EXPORT_HTML: '🌐 Export HTML',
     ZOOM_IN: 'A+',
     ZOOM_OUT: 'A-',
   },
   PLACEHOLDERS: {
     FILE_PATH: 'Select or paste path to supportconfig.txz...',
+    LOG_DIR: 'Select or paste path to a directory of *.log files...',
   },
   TOOLTIPS: {
     ANONYMIZE: 'Redacts IP Addresses and Domain Names from the report',
   },
 } as const;
+
+/**
+ * What the analysis input is. The CLI has two entry points (-analyze and
+ * -logdir) over two fundamentally different inputs — an archive layout and a
+ * directory of raw logs — so the window offers the same split instead of
+ * guessing from the path.
+ */
+export const ANALYSIS_MODES = [
+  { key: 'supportconfig', label: 'Supportconfig', hint: 'Analyze a supportconfig archive or an extracted directory (-analyze)' },
+  { key: 'logdir', label: 'SSSD logs', hint: 'Analyze raw SSSD log files in a directory (-logdir)' },
+] as const;
+
+export type AnalysisMode = (typeof ANALYSIS_MODES)[number]['key'];
 
 /** Zoom bounds for the report view. */
 export const ZOOM = {

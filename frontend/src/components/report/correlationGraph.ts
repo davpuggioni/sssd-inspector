@@ -50,6 +50,39 @@ export interface GraphInput {
 }
 
 export const NODE_R: Record<GraphNodeKind, number> = { entity: 22, finding: 18, source: 12 };
+/** Longest node label drawn by the graph, ellipsis included. */
+export const LABEL_MAX_CHARS = 34;
+/** Gap between a node shape and the start of its label, in px. */
+export const LABEL_GAP = 6;
+/** Font size of the rendered label, in px (matches .corr-node-label). */
+export const LABEL_FONT_SIZE = 11;
+/**
+ * Average glyph advance of the 11px sans-serif label, in px. It errs on the
+ * wide side on purpose: this is the room the layout reserves to the right of
+ * a node, and over-reserving only moves the rightmost node a little further
+ * left, while under-reserving clips the label against the SVG edge.
+ */
+export const LABEL_CHAR_WIDTH = 6.6;
+
+/** Truncate a label to what the graph actually draws. */
+export function shortLabel(label: string): string {
+  return label.length > LABEL_MAX_CHARS ? `${label.slice(0, LABEL_MAX_CHARS - 1)}…` : label;
+}
+
+/** Rendered width of the label drawn next to a node, in px. */
+export function labelWidth(label: string): number {
+  return shortLabel(label).length * LABEL_CHAR_WIDTH;
+}
+
+/**
+ * Horizontal space a node occupies from its centre to the right: the shape,
+ * the gap and the label. The layout keeps this whole footprint on the canvas,
+ * otherwise the SVG clips the label at its right edge.
+ */
+export function labelReserve(node: { r: number; label: string }): number {
+  return node.r + LABEL_GAP + labelWidth(node.label);
+}
+
 /** Severity ordinal (types.go): 0 warning, 1 error, 2 critical. */
 export const SEV_FILL: Record<number, string> = { 0: '#17a2b8', 1: '#ffc107', 2: '#dc3545' };
 export const KIND_FILL: Record<'entity' | 'source', string> = { entity: '#4a90d9', source: '#6c757d' };
@@ -233,9 +266,13 @@ export function layoutGraph(graph: GraphInput, width: number, height: number): {
         moved = true;
       }
     }
-    // keep relaxed nodes inside the canvas
+    // Keep relaxed nodes inside the canvas. Horizontally the node is not
+    // enough: its label is drawn to the right and was clipped by the SVG edge
+    // when the node sat near it, so the whole label footprint has to fit.
     for (const n of nodes) {
-      n.x = Math.max(n.r, Math.min(width - n.r, n.x));
+      const minX = n.r;
+      const maxX = Math.max(minX, width - labelReserve(n));
+      n.x = Math.max(minX, Math.min(maxX, n.x));
       n.y = Math.max(n.r, Math.min(height - n.r, n.y));
     }
     if (!moved) {

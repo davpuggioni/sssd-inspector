@@ -2,6 +2,11 @@ id: domain-inherit-from
 title: inherit_from dentro un dominio
 notes: 'Difetto iniettato: inherit_from in [domain/example.test]. SSSD lo ammette solo sotto [sssd] per clonare un template: dentro il dominio viene rifiutato.'
 findings:
-    - rule_id: domain:inherit-from
-      severity: error
-      min_count: 1
+  - rule_id: domain:inherit-from
+    severity: error
+    min_count: 1
+graph_node_kinds:
+  - finding=1
+  - source=1
+graph_edge_shapes:
+  - finding_to_source:finding->source=1

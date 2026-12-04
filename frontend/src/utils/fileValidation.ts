@@ -43,3 +43,26 @@ export function validateArchivePath(path: string): FileValidationResult {
     message: `Unsupported file format. Supported formats: ${SUPPORTED_EXTENSIONS.join(', ')} (or an already-extracted supportconfig directory)`,
   };
 }
+
+/**
+ * Raw-log mode: any path is acceptable here — a directory of *.log files or a
+ * single log file — and the precise refusal ("no raw SSSD log files", "not a
+ * raw SSSD log file") comes from Go, which is also what the CLI prints. The
+ * only case worth catching in the window is the wrong mode: an archive pasted
+ * in raw-log mode would otherwise fail with a message about log files.
+ */
+export function validateLogDirPath(path: string): FileValidationResult {
+  if (typeof path !== 'string' || path.trim() === '') {
+    return { isValid: false, message: 'Log directory path is required' };
+  }
+
+  const name = path.trim().toLowerCase();
+  if (SUPPORTED_EXTENSIONS.some((extension) => name.endsWith(extension))) {
+    return {
+      isValid: false,
+      message: 'That is a supportconfig archive: switch the analysis mode to Supportconfig to read it',
+    };
+  }
+
+  return { isValid: true, message: 'Assuming raw SSSD logs (a directory of *.log files, or one log file)' };
+}

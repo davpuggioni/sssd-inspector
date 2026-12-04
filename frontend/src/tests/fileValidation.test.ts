@@ -5,7 +5,7 @@
 // that suite could not have caught: ".tar.xz" must be accepted, because the Go
 // file dialog offers "*.txz;*.tar.xz" and the analysis handles it.
 import { describe, expect, it } from 'vitest';
-import { validateArchivePath } from '../utils/fileValidation';
+import { validateArchivePath, validateLogDirPath } from '../utils/fileValidation';
 
 describe('validateArchivePath', () => {
   it('accepts the supportconfig archives the backend can open', () => {
@@ -44,5 +44,31 @@ describe('validateArchivePath', () => {
 
   it('does not accept a partial suffix such as .xz alone', () => {
     expect(validateArchivePath('/tmp/supportconfig.xz').isValid).toBe(false);
+  });
+});
+
+describe('validateLogDirPath (-logdir)', () => {
+  it('accepts a log directory and a single rotated log file', () => {
+    expect(validateLogDirPath('/var/log/sssd').isValid).toBe(true);
+    expect(validateLogDirPath('/var/log/sssd/sssd_example.com.log.1').isValid).toBe(true);
+  });
+
+  it('does not second-guess what Go will reject', () => {
+    // A missing directory, an empty one, or a non-log file are refused by
+    // collectLogFiles with the message the CLI prints; the window's job is
+    // only to catch the wrong mode.
+    expect(validateLogDirPath('/tmp/notes.txt').isValid).toBe(true);
+    expect(validateLogDirPath('/does/not/exist').isValid).toBe(true);
+  });
+
+  it('rejects an archive, which belongs to the supportconfig mode', () => {
+    expect(validateLogDirPath('/tmp/supportconfig.txz').isValid).toBe(false);
+    expect(validateLogDirPath('/tmp/supportconfig.tar.xz')).toMatchObject({ isValid: false });
+    expect(validateLogDirPath('/tmp/supportconfig.tar.xz').message).toContain('Supportconfig');
+  });
+
+  it('rejects an empty path', () => {
+    expect(validateLogDirPath('').isValid).toBe(false);
+    expect(validateLogDirPath('   ').isValid).toBe(false);
   });
 });

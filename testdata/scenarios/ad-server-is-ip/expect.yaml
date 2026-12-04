@@ -2,6 +2,14 @@ id: ad-server-is-ip
 title: ad_server configurato con un IP invece di un hostname
 notes: 'Difetto iniettato: ad_server = 192.0.2.10 Kerberos/GSSAPI richiede un nome, non un indirizzo, quindi SPN e join non funzionano.'
 findings:
-    - rule_id: log:ad-server-unresolvable
-      severity: error
-      min_count: 1
+  - rule_id: log:ad-server-unresolvable
+    severity: error
+    min_count: 1
+graph_node_kinds:
+  - entity=4
+  - finding=1
+  - source=1
+graph_edge_shapes:
+  - entity_to_entity:entity->entity=3
+  - entity_to_finding:entity->finding=1
+  - finding_to_source:finding->source=1

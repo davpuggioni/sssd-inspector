@@ -22,11 +22,14 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -34,13 +37,61 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-var updateGolden = flag.Bool("update-golden", false,
-	"regenerate the findings section of every scenario's expect.yaml from the current analysis output")
+// goldenUpdateFlag implements -update-golden[=<scenario>].
+//
+// The bare form regenerates every manifest; the valued form regenerates one.
+// That distinction matters because the manifest holds hand-written ground
+// truth (title, notes, must_not_fire): rewriting all 48 files to review the one
+// scenario you are working on is how an intended change hides inside noise.
+// It implements IsBoolFlag so `-update-golden` keeps working with no value.
+type goldenUpdateFlag struct {
+	enabled bool
+	slug    string
+}
+
+func (f *goldenUpdateFlag) String() string {
+	if f == nil || !f.enabled {
+		return "false"
+	}
+	if f.slug == "" {
+		return "true"
+	}
+	return f.slug
+}
+
+// IsBoolFlag makes the bare `-update-golden` form valid.
+func (f *goldenUpdateFlag) IsBoolFlag() bool { return true }
+
+func (f *goldenUpdateFlag) Set(value string) error {
+	switch value {
+	case "true", "":
+		f.enabled, f.slug = true, ""
+	case "false":
+		f.enabled, f.slug = false, ""
+	default:
+		f.enabled, f.slug = true, value
+	}
+	return nil
+}
+
+// wants reports whether the manifest of this scenario must be regenerated.
+func (f *goldenUpdateFlag) wants(id string) bool {
+	return f != nil && f.enabled && (f.slug == "" || f.slug == id)
+}
+
+var updateGolden = &goldenUpdateFlag{}
+
+func init() {
+	flag.Var(updateGolden, "update-golden",
+		"regenerate the generated sections of a scenario's expect.yaml; -update-golden=<id> regenerates only that scenario")
+}
 
 // scenariosRoot is where the corpus lives.
 const scenariosRoot = "testdata/scenarios"
 
-func discoverScenarios(t *testing.T) []string {
+// discoverScenarios takes testing.TB so the benchmarks measure the same corpus
+// the golden test uses instead of a copy of the list.
+func discoverScenarios(t testing.TB) []string {
 	t.Helper()
 	entries, err := os.ReadDir(scenariosRoot)
 	if err != nil {
@@ -74,9 +125,9 @@ func runScenario(t *testing.T, id string) ReportData {
 	return analyzeData(context.Background(), input, false, nil)
 }
 
-// renderGolden rewrites the findings block from the actual report, keeping the
-// hand-written parts (title, notes, must_not_fire, known_gaps) and any
-// severity the author already pinned deliberately.
+// renderGolden rewrites the generated sections from the actual report, keeping
+// the hand-written parts (title, notes, must_not_fire, known_gaps,
+// known_redundancies) and any severity the author already pinned deliberately.
 func renderGolden(exp *ScenarioExpect, rep *ReportData) *ScenarioExpect {
 	prior := map[string]string{}
 	for _, f := range exp.Findings {
@@ -93,13 +144,14 @@ func renderGolden(exp *ScenarioExpect, rep *ReportData) *ScenarioExpect {
 	sort.Strings(order)
 
 	out := &ScenarioExpect{
-		ID:          exp.ID,
-		Title:       exp.Title,
-		Notes:       exp.Notes,
-		Problems:    exp.Problems,
-		Warnings:    exp.Warnings,
-		MustNotFire: exp.MustNotFire,
-		KnownGaps:   exp.KnownGaps,
+		ID:                exp.ID,
+		Title:             exp.Title,
+		Notes:             exp.Notes,
+		Problems:          exp.Problems,
+		Warnings:          exp.Warnings,
+		MustNotFire:       exp.MustNotFire,
+		KnownGaps:         exp.KnownGaps,
+		KnownRedundancies: exp.KnownRedundancies,
 	}
 	for _, id := range order {
 		sev := ""
@@ -116,7 +168,51 @@ func renderGolden(exp *ScenarioExpect, rep *ReportData) *ScenarioExpect {
 			RuleID: id, Severity: sev, MinCount: counts[id],
 		})
 	}
+	out.GraphNodeKinds, out.GraphEdgeShapes = graphFingerprint(rep.Graph)
 	return out
+}
+
+// writeScenarioExpect writes the regenerated manifest, and reports whether the
+// file changed.
+//
+// Two guards run before the write:
+//   - the marshalled manifest must parse back into exactly the value being
+//     written, so a field the encoder drops cannot erase ground truth from the
+//     corpus without anyone noticing;
+//   - an unchanged manifest is not rewritten at all, so `-update-golden` on a
+//     clean corpus leaves every file byte-identical (a no-op you can verify
+//     instead of a 48-file diff you have to read).
+func writeScenarioExpect(path string, rendered *ScenarioExpect) (bool, error) {
+	// The corpus' own 2-space indentation: yaml.Marshal defaults to 4 for
+	// nested sequences and would reformat every file it touches.
+	var buf bytes.Buffer
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	if err := enc.Encode(rendered); err != nil {
+		return false, err
+	}
+	if err := enc.Close(); err != nil {
+		return false, err
+	}
+	data := buf.Bytes()
+	var back ScenarioExpect
+	if err := yaml.Unmarshal(data, &back); err != nil {
+		return false, fmt.Errorf("regenerated manifest for %q does not parse back: %w", rendered.ID, err)
+	}
+	if !reflect.DeepEqual(&back, rendered) {
+		return false, fmt.Errorf("regenerated manifest for %q loses information on a round-trip (refusing to write it)", rendered.ID)
+	}
+	current, err := os.ReadFile(path)
+	if err != nil {
+		return false, err
+	}
+	if bytes.Equal(current, data) {
+		return false, nil
+	}
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // scenarioScore accumulates the corpus-wide confusion counts.
@@ -185,10 +281,25 @@ func TestGoldenScenarios(t *testing.T) {
 	ids := discoverScenarios(t)
 	score := newScenarioScore()
 	failing := 0
+	updated := 0
+
+	if updateGolden.enabled && updateGolden.slug != "" && !slices.Contains(ids, updateGolden.slug) {
+		t.Fatalf("no scenario %q under %s (available: %s)",
+			updateGolden.slug, scenariosRoot, strings.Join(ids, ", "))
+	}
+	considered := 0
+	for _, id := range ids {
+		if updateGolden.wants(id) {
+			considered++
+		}
+	}
 
 	for _, id := range ids {
 		id := id
 		t.Run(id, func(t *testing.T) {
+			if updateGolden.enabled && !updateGolden.wants(id) {
+				return
+			}
 			expectPath := filepath.Join(scenariosRoot, id, "expect.yaml")
 			exp, err := loadScenarioExpect(expectPath)
 			if err != nil {
@@ -196,15 +307,15 @@ func TestGoldenScenarios(t *testing.T) {
 			}
 			rep := runScenario(t, id)
 
-			if *updateGolden {
-				data, err := yaml.Marshal(renderGolden(exp, &rep))
+			if updateGolden.wants(id) {
+				changed, err := writeScenarioExpect(expectPath, renderGolden(exp, &rep))
 				if err != nil {
-					t.Fatal(err)
+					t.Fatalf("%v", err)
 				}
-				if err := os.WriteFile(expectPath, data, 0644); err != nil {
-					t.Fatal(err)
+				if changed {
+					updated++
+					t.Logf("rewrote %s — REVIEW THE DIFF before committing", expectPath)
 				}
-				t.Logf("rewrote %s — REVIEW THE DIFF before committing", expectPath)
 				return
 			}
 
@@ -254,7 +365,9 @@ func TestGoldenScenarios(t *testing.T) {
 		})
 	}
 
-	if *updateGolden {
+	if updateGolden.enabled {
+		t.Logf("update-golden: %d of %d considered manifest(s) rewritten; the rest were already up to date",
+			updated, considered)
 		return
 	}
 

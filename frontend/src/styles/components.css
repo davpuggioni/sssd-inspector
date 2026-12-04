@@ -302,6 +302,29 @@
   cursor: not-allowed;
 }
 
+/* Analysis mode selector: the CLI's -analyze / -logdir split. */
+.mode-select {
+  flex-shrink: 0;
+  padding: 9px 8px;
+  font-size: 14px;
+  border-radius: 4px;
+  border: 1px solid #ccc;
+  background-color: #ffffff;
+  color: inherit;
+}
+
+.mode-select:focus {
+  outline: none;
+  border-color: #0056b3;
+  box-shadow: 0 0 0 2px rgba(0, 86, 179, 0.25);
+}
+
+.mode-select:disabled {
+  background-color: #f8f9fa;
+  color: #6c757d;
+  cursor: not-allowed;
+}
+
 .browse-button {
   flex-shrink: 0;
 }

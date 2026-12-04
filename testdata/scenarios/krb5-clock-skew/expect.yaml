@@ -2,6 +2,11 @@ id: krb5-clock-skew
 title: Clock skew + preauth failure nei log
 notes: 'Difetto iniettato: log con Clock skew too great + Preauthentication failed -> root cause Kerberos.'
 findings:
-    - rule_id: correlate:krb5-clock-skew
-      severity: error
-      min_count: 1
+  - rule_id: correlate:krb5-clock-skew
+    severity: error
+    min_count: 1
+graph_node_kinds:
+  - entity=3
+  - finding=3
+graph_edge_shapes:
+  - entity_to_entity:entity->entity=3

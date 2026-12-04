@@ -1,7 +1,14 @@
 id: static-site-no-failover
-title: 'ad_site fisso con failover tra siti disabilitato'
+title: ad_site fisso con failover tra siti disabilitato
 notes: 'Difetto iniettato: ad_site = HQ insieme ad ad_enable_dns_sites = false (nessun failover DC su outage sito).'
 findings:
   - rule_id: log:static-site-no-failover
     severity: warning
     min_count: 1
+graph_node_kinds:
+  - entity=3
+  - finding=1
+  - source=1
+graph_edge_shapes:
+  - entity_to_entity:entity->entity=3
+  - finding_to_source:finding->source=1

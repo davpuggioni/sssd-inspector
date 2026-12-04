@@ -1,5 +1,67 @@
 # Implementation Summary
 
+## 2026-12-04 — Raw SSSD log mode reaches the window
+
+* **`-logdir` was CLI-only.** A user holding a directory of SSSD logs had to
+  open a terminal; the window only knew supportconfig archives. The analysis
+  mode selector now switches between **Supportconfig** (`Analyze`) and **SSSD
+  logs** (`AnalyzeLogDir`), and "Browse..." opens the directory picker in the
+  latter — the archive file filter cannot select a folder.
+* **No second implementation.** `AnalyzeLogDir` resolves the target with the
+  CLI's own `collectLogFiles` and scans with `analyzeLogsOnly`, so the two paths
+  cannot accept different inputs or disagree about the report; a test compares
+  the binding against the CLI functions on the same fixture. Paths the CLI
+  refuses (missing, not a log file, no logs in the directory) produce the CLI's
+  exact message in the window.
+* **The mode is explicit, not guessed.** A supportconfig archive pasted in
+  raw-log mode is refused with "switch the analysis mode to Supportconfig"
+  instead of failing later with a message about log files. Only anonymized
+  raw-log runs are remembered on disk, like every other run.
+
+## 2026-12-04 — The GUI catches up with the CLI; the anonymizer stops leaking sssd.conf domains
+
+* **The HTML export existed only in the CLI.** `-html` wrote a standalone,
+  self-contained report while the GUI could only print the window. The new
+  `SaveHTML` binding (button "Export HTML", `Ctrl+H`) writes the same document,
+  correlation graph section included.
+* **Two real PII leaks, found by a corpus-wide guard.** Domains that appear only
+  in `sssd.conf` — the `[domain/<name>]` section headers and the
+  `domains = a, b` list — were never redacted: the anonymizer only knew the DNS
+  search domain and `ad_domain`. They survived in `sssd_config_snippet`, in
+  finding messages ("domain 'example.test'"), in provenance keys
+  (`domain/example.test.enumerate`) and in the graph entity values. The
+  anonymizer now collects those domains from the raw config before masking.
+* **A cancelled export no longer looks like a success.** The frontend compared
+  the dialog result against `'cancelled'` while Go returns
+  `constants.ErrCancelled` (`"operation cancelled"`), so dismissing a save
+  dialog reported "report saved to: operation cancelled".
+* **The last analysis survives a restart** (GUI): `SaveLastSession` /
+  `LoadLastSession` store it under `<config>/sssd-inspector/last-analysis.json`,
+  atomically and `0600` in a `0700` directory. Only anonymized reports are
+  written — enforced in Go, not in the UI — and a corrupt or foreign-version
+  file is reported instead of being silently ignored.
+* **The exported reports carry the correlation graph.** TXT and HTML used to
+  drop it entirely; both now print node counts, edge shapes and a bounded list
+  of relationships (20 lines, with the omitted count).
+* **The graph left the mouse behind**: SVG and PNG download, per-node keyboard
+  navigation (Tab, Enter/Space), and a `<details>` text view with the nodes and
+  relationships for screen readers and copy-paste.
+* **The golden corpus pins the graph.** `expect.yaml` gained
+  `graph_node_kinds` and `graph_edge_shapes`, so a rewiring that keeps every
+  `rule_id` identical now fails a scenario. `-update-golden=<scenario>`
+  regenerates a single manifest, and a manifest that is already correct is not
+  rewritten — a second run is a verified no-op.
+* **One command for CI**: `make check` (fmt, vet in both build modes, vitest,
+  Go tests in both modes, the two CLI smoke tests) and `make race`. CI gained
+  `-shuffle=on -count=1`, the missing `npm test` step, and a
+  `1.23`/`stable` toolchain matrix with `GOTOOLCHAIN=local` — `go.mod` says
+  `1.23` while the CI used `1.26`.
+* **New guards with teeth**: every shipped rules document is validated through
+  the analysis loader, a `rules.yaml` dropped in a definition root is proven to
+  fire end to end, and the whole 48-scenario corpus is anonymized and searched
+  for the identity values of its own input. A benchmark measures the heaviest
+  scenario; a wall-clock budget would be noise at 0.2 s of corpus.
+
 ## 2026-10-06 — The README described a tree that no longer exists; the golden corpus reaches 32/42
 
 * **The README documented the parallel analysis paths after they were deleted.**

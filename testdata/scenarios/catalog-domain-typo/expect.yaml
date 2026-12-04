@@ -1,9 +1,14 @@
 id: catalog-domain-typo
 title: 'nss defualt_shell: opzione con refuso'
-notes: "Difetto iniettato: defualt_shell e un refuso di default_shell. Il validatore deve segnalare catalog:defualt_shell."
+notes: 'Difetto iniettato: defualt_shell e un refuso di default_shell. Il validatore deve segnalare catalog:defualt_shell.'
 findings:
   - rule_id: catalog:unknown-option
     severity: warning
     min_count: 1
-
-
+graph_node_kinds:
+  - entity=3
+  - finding=1
+  - source=1
+graph_edge_shapes:
+  - entity_to_entity:entity->entity=3
+  - finding_to_source:finding->source=1

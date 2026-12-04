@@ -1,0 +1,116 @@
+// session_store.go
+//
+// The GUI keeps the last analysis in memory only: a reload of the webview
+// finds it again, a restart of the application does not. Losing a 40-second
+// analysis because the window was closed is a real cost when a case is open.
+//
+// This store mirrors the last analysis on disk, with three rules that exist
+// because the file outlives the process (it lands in a backup, in a synced
+// home directory, in a screen-sharing session):
+//
+//   - ONLY anonymized reports are written. An unscrubbed report carrying a
+//     customer hostname must never become a file nobody thinks about again;
+//     the caller passes the flag it analyzed with and the store refuses.
+//   - The write is atomic (temp file + rename) and private (0600 in a 0700
+//     directory), so a crash leaves the previous state instead of a truncated
+//     JSON document.
+//   - The file is versioned. A cache written by another build is reported and
+//     ignored rather than half-applied; a missing or unreadable file is a cold
+//     start, not a fatal error.
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+)
+
+// sessionCacheVersion is bumped whenever the shape of SessionState changes in
+// a way an older build cannot read.
+const sessionCacheVersion = 1
+
+// SessionState is what the store keeps: the report plus when it was saved.
+type SessionState struct {
+	Version int        `json:"version"`
+	SavedAt string     `json:"saved_at"`
+	Report  ReportData `json:"report"`
+}
+
+// sessionFileFn resolves the store location. A variable so tests can point it
+// at a temporary directory instead of the developer's real config dir.
+var sessionFileFn = defaultSessionFile
+
+// defaultSessionFile is the per-user location of the store:
+// <config>/sssd-inspector/last-analysis.json (on Linux ~/.config/...).
+func defaultSessionFile() (string, error) {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "", fmt.Errorf("cannot locate the user configuration directory: %w", err)
+	}
+	return filepath.Join(dir, "sssd-inspector", "last-analysis.json"), nil
+}
+
+// writeSessionFile persists state atomically: the JSON is written to a
+// temporary file in the destination directory and renamed over the target, so
+// a reader never sees a partial document and a crash keeps the old file.
+func writeSessionFile(path string, state SessionState) error {
+	data, err := json.Marshal(state)
+	if err != nil {
+		return fmt.Errorf("cannot serialize the session: %w", err)
+	}
+
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return fmt.Errorf("cannot create %s: %w", dir, err)
+	}
+
+	tmp, err := os.CreateTemp(dir, ".last-analysis-*.json")
+	if err != nil {
+		return fmt.Errorf("cannot create the temporary session file: %w", err)
+	}
+	tmpPath := tmp.Name()
+	// Remove the temp file on every error path; after a successful rename it
+	// no longer exists and the cleanup is a no-op.
+	defer func() { _ = os.Remove(tmpPath) }()
+
+	if err := tmp.Chmod(0o600); err != nil {
+		_ = tmp.Close()
+		return fmt.Errorf("cannot restrict the session file permissions: %w", err)
+	}
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return fmt.Errorf("cannot write the session: %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		return fmt.Errorf("cannot close the session file: %w", err)
+	}
+	if err := os.Rename(tmpPath, path); err != nil {
+		return fmt.Errorf("cannot replace the previous session: %w", err)
+	}
+	return nil
+}
+
+// readSessionFile loads a stored session. A missing file is reported as
+// os.ErrNotExist so the caller can treat it as "nothing saved yet"; any other
+// problem (unreadable, not JSON, another version) is returned as an error the
+// GUI surfaces instead of silently starting empty.
+func readSessionFile(path string) (SessionState, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return SessionState{}, err
+	}
+	var state SessionState
+	if err := json.Unmarshal(data, &state); err != nil {
+		return SessionState{}, fmt.Errorf("the saved session is not readable JSON: %w", err)
+	}
+	if state.Version != sessionCacheVersion {
+		return SessionState{}, fmt.Errorf("the saved session was written by another version (%d, this build reads %d)",
+			state.Version, sessionCacheVersion)
+	}
+	if state.Report.Timestamp == "" {
+		return SessionState{}, errors.New("the saved session carries no report")
+	}
+	return state, nil
+}

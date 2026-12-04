@@ -80,6 +80,12 @@ export function App({ initialTab = 'analysis' }: AppProps) {
             analysis.exportJson();
           }
           break;
+        case 'h':
+          event.preventDefault();
+          if (analysis.report) {
+            analysis.exportHtml();
+          }
+          break;
         default:
           break;
       }
@@ -105,16 +111,18 @@ export function App({ initialTab = 'analysis' }: AppProps) {
     return (
       <div className="empty-state">
         <div className="icon">🔍</div>
-        <p>Waiting for supportconfig file...</p>
+        <p>{analysis.mode === 'logdir' ? 'Waiting for a directory of SSSD logs...' : 'Waiting for supportconfig file...'}</p>
       </div>
     );
-  }, [analysis.report, errorText]);
+  }, [analysis.mode, analysis.report, errorText]);
 
   return (
     <>
       <TopBar
         tab={tab}
         onTabChange={setTab}
+        mode={analysis.mode}
+        onModeChange={analysis.setMode}
         path={analysis.path}
         onPathChange={analysis.setPath}
         anonymize={analysis.anonymize}
@@ -126,6 +134,7 @@ export function App({ initialTab = 'analysis' }: AppProps) {
         onAnalyze={analysis.run}
         onExportPdf={analysis.exportPdf}
         onExportTxt={analysis.exportTxt}
+        onExportHtml={analysis.exportHtml}
         onExportJson={analysis.exportJson}
         zoom={analysis.zoom}
         onZoomIn={analysis.zoomIn}
@@ -147,6 +156,11 @@ export function App({ initialTab = 'analysis' }: AppProps) {
             id="resultBox"
             style={{ transform: `scale(${analysis.zoom})`, transformOrigin: 'top left' }}
           >
+            {analysis.restoredAt !== null && (
+              <div className="restored-note" role="status">
+                Restored the last anonymized analysis saved on {analysis.restoredAt}.
+              </div>
+            )}
             {resultBody()}
           </div>
         ) : (
