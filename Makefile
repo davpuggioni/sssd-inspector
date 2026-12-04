@@ -21,23 +21,16 @@ BIN := bin
 # Tests that need no argument from the user.
 .PHONY: check fmt vet web-build web-test build build-cli test test-cli race smoke check-race bench bindings
 
-# The Wails generator that produces frontend/wailsjs. Pinned, and kept equal to
-# the library version compiled into the app: a different generator reorders
-# go/models.ts wholesale (700+ lines of the same classes), so every
-# regeneration would bury the real API change in churn.
-WAILS_VERSION := v2.12.0
-WAILS_PKG := github.com/wailsapp/wails/v2/cmd/wails
+# Regenerate frontend/wailsjs after an App method or model changes. The
+# generator is the Wails version go.mod pins, read from the module here rather
+# than repeated: another version reorders go/models.ts wholesale (the same
+# classes in a different order), so the real API change disappears into churn.
+# The generator also writes the runtime helpers 0755 while they are tracked
+# 0644.
+WAILS_PKG := github.com/wailsapp/wails/v2
 
-# Regenerate the bindings after an App method or model changes. Run through the
-# pinned module, never a `wails` from PATH.
 bindings:
-	@mod=$$(awk '/wailsapp\/wails\/v2 /{print $$2; exit}' go.mod); \
-	if [ "$$mod" != "$(WAILS_VERSION)" ]; then \
-		echo "go.mod links wails $$mod but the bindings are generated with $(WAILS_VERSION): align them"; \
-		exit 1; \
-	fi
-	$(GO) run $(WAILS_PKG)@$(WAILS_VERSION) generate module
-	@# The generator writes the runtime helpers 0755; they are tracked 0644.
+	$(GO) run $(WAILS_PKG)/cmd/wails@$$($(GO) list -m -f '{{.Version}}' $(WAILS_PKG)) generate module
 	chmod 644 frontend/wailsjs/runtime/*
 
 # gofmt check. node_modules and the frontend tree are third-party or TS.
