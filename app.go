@@ -120,10 +120,10 @@ func (a *App) Analyze(targetPath string, anonymize bool) (ReportData, error) {
 	}
 
 	ctx := a.ctx
-if ctx == nil {
-	ctx = context.Background()
-}
-report := analyzeData(ctx, dirPath, anonymize, progressFunc)
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	report := analyzeData(ctx, dirPath, anonymize, progressFunc)
 	progressFunc(constants.MsgAnalysisComplete, constants.ProgressComplete)
 
 	// Surface definition-loading problems (skipped rules/KB articles) to the

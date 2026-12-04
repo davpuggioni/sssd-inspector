@@ -25,6 +25,7 @@ import (
 // minTimelineEvents is the floor; below it a timeline is too sparse to infer
 // causation and we abstain (single-line correlations would be false positives).
 const minTimelineEvents = 3
+
 // seqChainWindow is the maximum span (in seconds) between the FIRST cause
 // link and the LAST effect link for a chain to count as one incident. Links
 // hours apart are independent faults, not a cause->effect cascade. One hour
