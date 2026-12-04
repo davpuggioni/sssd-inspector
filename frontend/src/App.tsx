@@ -9,11 +9,20 @@ import { ProgressPanel } from './components/shell/ProgressPanel';
 import { StatusBanner } from './components/shell/StatusBanner';
 import { TopBar } from './components/shell/TopBar';
 import type { TabKey } from './components/shell/TopBar';
+import { ComparisonView } from './components/report/ComparisonView';
 import { ReportView } from './components/report/ReportView';
 import { DefinitionsStudio } from './components/definitions/DefinitionsStudio';
+import type { AnalysisMode } from './config/ui';
 import { useAnalysis } from './hooks/useAnalysis';
 import { useStatus } from './hooks/useStatus';
 import { useTheme } from './hooks/useTheme';
+
+/** What the empty view asks for depends on the input the mode expects. */
+const EMPTY_HINTS: Record<AnalysisMode, string> = {
+  supportconfig: 'Waiting for supportconfig file...',
+  logdir: 'Waiting for a directory of SSSD logs...',
+  compare: 'Waiting for two supportconfigs to compare...',
+};
 
 export interface AppProps {
   initialTab?: TabKey;
@@ -105,16 +114,19 @@ export function App({ initialTab = 'analysis' }: AppProps) {
         </div>
       );
     }
+    if (analysis.comparison) {
+      return <ComparisonView comparison={analysis.comparison} />;
+    }
     if (analysis.report) {
       return <ReportView report={analysis.report} />;
     }
     return (
       <div className="empty-state">
         <div className="icon">🔍</div>
-        <p>{analysis.mode === 'logdir' ? 'Waiting for a directory of SSSD logs...' : 'Waiting for supportconfig file...'}</p>
+        <p>{EMPTY_HINTS[analysis.mode]}</p>
       </div>
     );
-  }, [analysis.mode, analysis.report, errorText]);
+  }, [analysis.comparison, analysis.mode, analysis.report, errorText]);
 
   return (
     <>
@@ -125,10 +137,14 @@ export function App({ initialTab = 'analysis' }: AppProps) {
         onModeChange={analysis.setMode}
         path={analysis.path}
         onPathChange={analysis.setPath}
+        comparePath={analysis.comparePath}
+        onComparePathChange={analysis.setComparePath}
+        onBrowseSecond={analysis.browseSecond}
         anonymize={analysis.anonymize}
         onAnonymizeChange={analysis.setAnonymize}
         busy={analysis.busy}
         hasReport={analysis.report !== null}
+        hasComparison={analysis.comparison !== null}
         analyzeLabel={analysis.analyzeLabel}
         onBrowse={analysis.browse}
         onAnalyze={analysis.run}
@@ -136,6 +152,8 @@ export function App({ initialTab = 'analysis' }: AppProps) {
         onExportTxt={analysis.exportTxt}
         onExportHtml={analysis.exportHtml}
         onExportJson={analysis.exportJson}
+        onExportCompareJson={analysis.exportCompareJson}
+        onExportCompareTxt={analysis.exportCompareTxt}
         zoom={analysis.zoom}
         onZoomIn={analysis.zoomIn}
         onZoomOut={analysis.zoomOut}

@@ -159,6 +159,19 @@ func TestGraphFingerprintMarksDanglingEndpoints(t *testing.T) {
 	}
 }
 
+func TestCompareFingerprintRejectsABareEntry(t *testing.T) {
+	mismatches := compareFingerprint("graph_edge_shapes",
+		[]string{"entity_to_finding:entity->finding"},
+		[]string{"entity_to_finding:entity->finding=1"})
+
+	if len(mismatches) != 1 {
+		t.Fatalf("got %d mismatch(es), want the bare entry reported: %+v", len(mismatches), mismatches)
+	}
+	if !strings.Contains(mismatches[0].Detail, "has no shape=<count>") {
+		t.Errorf("detail = %q, want the parse error naming the entry", mismatches[0].Detail)
+	}
+}
+
 func TestCompareFingerprintReportsCountChanges(t *testing.T) {
 	mismatches := compareFingerprint("graph_edge_shapes",
 		[]string{"entity_to_finding:entity->finding=1"},

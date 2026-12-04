@@ -5,7 +5,7 @@ import { UI, ZOOM } from '../config/ui';
 import type { AnalysisMode } from '../config/ui';
 import { validateArchivePath, validateLogDirPath } from '../utils/fileValidation';
 import * as backend from '../api/backend';
-import type { ReportData } from '../api/backend';
+import type { ComparisonReport, ReportData } from '../api/backend';
 import type { StatusApi } from './useStatus';
 
 export interface ProgressState {
@@ -13,12 +13,23 @@ export interface ProgressState {
   percentage: number;
 }
 
+/** The differential report plus the two inputs it came from. */
+export interface ComparisonState {
+  report: ComparisonReport;
+  pathA: string;
+  pathB: string;
+}
+
 export interface AnalysisApi {
-  /** What the path points at: a supportconfig or raw SSSD logs (-logdir). */
+  /** What the path points at: a supportconfig, raw logs (-logdir) or a diff. */
   mode: AnalysisMode;
   setMode: (mode: AnalysisMode) => void;
   path: string;
   setPath: (value: string) => void;
+  /** The second supportconfig, used only in compare mode. */
+  comparePath: string;
+  setComparePath: (value: string) => void;
+  comparison: ComparisonState | null;
   anonymize: boolean;
   setAnonymize: (value: boolean) => void;
   busy: boolean;
@@ -28,6 +39,7 @@ export interface AnalysisApi {
   zoom: number;
   analyzeLabel: string;
   browse: () => void;
+  browseSecond: () => void;
   run: () => void;
   acceptDroppedPath: (path: string) => void;
   zoomIn: () => void;
@@ -36,6 +48,8 @@ export interface AnalysisApi {
   exportTxt: () => void;
   exportHtml: () => void;
   exportJson: () => void;
+  exportCompareJson: () => void;
+  exportCompareTxt: () => void;
   /** When the shown report came from the on-disk session, its save time. */
   restoredAt: string | null;
 }
@@ -46,14 +60,21 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** What the current mode expects: raw logs are not archives, and vice versa. */
+function validateForMode(mode: AnalysisMode, candidate: string) {
+  return mode === 'logdir' ? validateLogDirPath(candidate) : validateArchivePath(candidate);
+}
+
 export function useAnalysis(status: StatusApi): AnalysisApi {
   const { show } = status;
   const [mode, setMode] = useState<AnalysisMode>('supportconfig');
   const [path, setPath] = useState('');
+  const [comparePath, setComparePath] = useState('');
   const [anonymize, setAnonymize] = useState(false);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<ProgressState | null>(null);
   const [report, setReport] = useState<ReportData | null>(null);
+  const [comparison, setComparison] = useState<ComparisonState | null>(null);
   const [restoredAt, setRestoredAt] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1.0);
@@ -84,6 +105,10 @@ export function useAnalysis(status: StatusApi): AnalysisApi {
           return;
         }
         setReport(state.report);
+        // The mode comes back with the report, so a raw-log analysis reopens
+        // on the directory input. Anything else is the default: the Go side
+        // only ever stores one of the two.
+        setMode(state.mode === 'logdir' ? 'logdir' : 'supportconfig');
         setRestoredAt(state.saved_at ?? null);
       })
       .catch((err) => {
@@ -102,19 +127,14 @@ export function useAnalysis(status: StatusApi): AnalysisApi {
     }
   }), [show]);
 
-  const validateForMode = useCallback(
-    (candidate: string) => (mode === 'logdir' ? validateLogDirPath(candidate) : validateArchivePath(candidate)),
-    [mode],
-  );
-
   const warnAboutExtension = useCallback((candidate: string) => {
-    const validation = validateForMode(candidate);
+    const validation = validateForMode(mode, candidate);
     if (!validation.isValid) {
       show(validation.message, 'warning');
     }
-  }, [show, validateForMode]);
+  }, [mode, show]);
 
-  const browse = useCallback(() => {
+  const pickAndWarn = useCallback((apply: (value: string) => void) => {
     void (async () => {
       try {
         // Raw-log mode points at a directory, which the archive file filter
@@ -123,7 +143,7 @@ export function useAnalysis(status: StatusApi): AnalysisApi {
           ? await backend.openDirectoryBrowser()
           : await backend.openFileBrowser();
         if (selected) {
-          setPath(selected);
+          apply(selected);
           warnAboutExtension(selected);
         }
       } catch (err) {
@@ -131,6 +151,11 @@ export function useAnalysis(status: StatusApi): AnalysisApi {
       }
     })();
   }, [mode, show, warnAboutExtension]);
+
+  const browse = useCallback(() => pickAndWarn(setPath), [pickAndWarn]);
+  // Compare mode has two inputs, so it has two pickers: one button filling the
+  // second path from a different directory is the whole point of the mode.
+  const browseSecond = useCallback(() => pickAndWarn(setComparePath), [pickAndWarn]);
 
   const acceptDroppedPath = useCallback((dropped: string) => {
     setPath(dropped);
@@ -140,39 +165,61 @@ export function useAnalysis(status: StatusApi): AnalysisApi {
   const run = useCallback(() => {
     void (async () => {
       const target = path.trim();
-      if (!target) {
-        show(mode === 'logdir'
-          ? 'Please select a directory of SSSD logs to analyze'
-          : 'Please select a supportconfig file to analyze', 'warning');
+      const second = comparePath.trim();
+      const emptyMessage = mode === 'logdir'
+        ? 'Please select a directory of SSSD logs to analyze'
+        : mode === 'compare'
+          ? 'Please select the two supportconfigs to compare'
+          : 'Please select a supportconfig file to analyze';
+      if (!target || (mode === 'compare' && !second)) {
+        show(emptyMessage, 'warning');
         return;
       }
-      const validation = validateForMode(target);
+      const validation = validateForMode(mode, target);
       if (!validation.isValid) {
         show(validation.message, 'warning');
         return;
+      }
+      if (mode === 'compare') {
+        // Both sides follow the archive rules the CLI applies to -compare.
+        const secondValidation = validateArchivePath(second);
+        if (!secondValidation.isValid) {
+          show(`Supportconfig B: ${secondValidation.message}`, 'warning');
+          return;
+        }
       }
 
       setBusy(true);
       runActive.current = true;
       setProgress(INITIAL_PROGRESS);
       setReport(null);
+      setComparison(null);
+      // Reset the shown view state once, here: both run types need it and the
+      // previous report must not survive a failed run.
+      setRestoredAt(null);
+      setZoom(1.0);
       setError(null);
       try {
-        const result = mode === 'logdir'
-          ? await backend.analyzeLogDir(target, anonymize)
-          : await backend.analyze(target, anonymize);
-        setReport(result);
-        setRestoredAt(null);
-        setZoom(1.0);
-        show('Analysis completed successfully', 'success');
-        // Remember the run so a restart reopens it. Only an anonymized result
-        // is persisted (enforced again in Go); a failure to save must not
-        // invalidate a successful analysis, so it is only reported.
-        if (anonymize) {
-          try {
-            await backend.saveLastSession(result, true);
-          } catch (saveError) {
-            show(`The analysis was not saved for the next session: ${errorText(saveError)}`, 'warning');
+        if (mode === 'compare') {
+          const diff = await backend.compare(target, second, anonymize);
+          setComparison({ report: diff, pathA: target, pathB: second });
+          show('Comparison completed successfully', 'success');
+        } else {
+          const result = mode === 'logdir'
+            ? await backend.analyzeLogDir(target, anonymize)
+            : await backend.analyze(target, anonymize);
+          setReport(result);
+          show('Analysis completed successfully', 'success');
+          // Remember the run so a restart reopens it. Only an anonymized result
+          // is persisted (enforced again in Go); a failure to save must not
+          // invalidate a successful analysis, so it is only reported. A
+          // comparison is not a ReportData, so there is nothing to restore.
+          if (anonymize) {
+            try {
+              await backend.saveLastSession(result, true, mode);
+            } catch (saveError) {
+              show(`The analysis was not saved for the next session: ${errorText(saveError)}`, 'warning');
+            }
           }
         }
       } catch (err) {
@@ -185,7 +232,7 @@ export function useAnalysis(status: StatusApi): AnalysisApi {
         setBusy(false);
       }
     })();
-  }, [anonymize, mode, path, show, validateForMode]);
+  }, [anonymize, comparePath, mode, path, show]);
 
   const zoomIn = useCallback(() => {
     setZoom((current) => Math.min(ZOOM.MAX, Math.round((current + ZOOM.STEP) * 10) / 10));
@@ -232,19 +279,56 @@ export function useAnalysis(status: StatusApi): AnalysisApi {
     [report, show],
   );
 
+  // The diff has its own export because it is not a ReportData: it is the
+  // document the CLI writes to compare_report.json.
+  // The two diff exports share one path: same guard, same cancel branch,
+  // same messages; only the serializer and its noun differ.
+  const exportCompare = useCallback(
+    (noun: string, save: (state: ComparisonState) => Promise<string>) => {
+      void (async () => {
+        if (!comparison) {
+          return;
+        }
+        show(`Exporting comparison ${noun}...`, 'info');
+        try {
+          const saved = await save(comparison);
+          if (saved === backend.CANCELLED) {
+            show('Export cancelled', 'info');
+          } else {
+            show(`Comparison ${noun} saved to: ${saved}`, 'success');
+          }
+        } catch (err) {
+          show(`Failed to export comparison ${noun}: ${errorText(err)}`, 'error');
+        }
+      })();
+    },
+    [comparison, show],
+  );
+
+  const exportCompareJson = useCallback(
+    () => exportCompare('JSON', (state) => backend.saveCompareJson(state.report)),
+    [exportCompare],
+  );
+  const exportCompareTxt = useCallback(
+    () => exportCompare('TXT', (state) => backend.saveCompareTxt(state.report, state.pathA, state.pathB)),
+    [exportCompare],
+  );
+
   const exportTxt = useCallback(() => saveWith('Text', backend.saveTxt), [saveWith]);
   const exportHtml = useCallback(() => saveWith('HTML', backend.saveHtml), [saveWith]);
   const exportJson = useCallback(() => saveWith('JSON', backend.saveJson), [saveWith]);
 
+  const runLabel = mode === 'compare' ? UI.BUTTONS.COMPARE : UI.BUTTONS.ANALYZE;
   const analyzeLabel = busy
     ? progress && progress.percentage > 0 && progress.percentage < 100
       ? `${progress.percentage}% - ${progress.message}`
-      : `${UI.BUTTONS.ANALYZE}...`
-    : UI.BUTTONS.ANALYZE;
+      : `${runLabel}...`
+    : runLabel;
 
   return {
-    mode, setMode, path, setPath, anonymize, setAnonymize, busy, progress, report, error, zoom,
-    analyzeLabel, browse, run, acceptDroppedPath, zoomIn, zoomOut, exportPdf, exportTxt, exportHtml,
-    exportJson, restoredAt,
+    mode, setMode, path, setPath, comparePath, setComparePath, comparison,
+    anonymize, setAnonymize, busy, progress, report, error, zoom,
+    analyzeLabel, browse, browseSecond, run, acceptDroppedPath, zoomIn, zoomOut, exportPdf, exportTxt, exportHtml,
+    exportJson, exportCompareJson, exportCompareTxt, restoredAt,
   };
 }

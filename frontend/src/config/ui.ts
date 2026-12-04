@@ -10,6 +10,7 @@ export const UI = {
   BUTTONS: {
     BROWSE: 'Browse...',
     ANALYZE: 'Analyze',
+    COMPARE: 'Compare',
     EXPORT_PDF: '📄 Export PDF',
     EXPORT_TXT: '📝 Export TXT',
     EXPORT_HTML: '🌐 Export HTML',
@@ -19,6 +20,7 @@ export const UI = {
   PLACEHOLDERS: {
     FILE_PATH: 'Select or paste path to supportconfig.txz...',
     LOG_DIR: 'Select or paste path to a directory of *.log files...',
+    COMPARE_B: 'Select or paste path to the second supportconfig...',
   },
   TOOLTIPS: {
     ANONYMIZE: 'Redacts IP Addresses and Domain Names from the report',
@@ -34,9 +36,21 @@ export const UI = {
 export const ANALYSIS_MODES = [
   { key: 'supportconfig', label: 'Supportconfig', hint: 'Analyze a supportconfig archive or an extracted directory (-analyze)' },
   { key: 'logdir', label: 'SSSD logs', hint: 'Analyze raw SSSD log files in a directory (-logdir)' },
+  { key: 'compare', label: 'Compare', hint: 'Differential analysis between two supportconfigs (-compare)' },
 ] as const;
 
 export type AnalysisMode = (typeof ANALYSIS_MODES)[number]['key'];
+
+/**
+ * How the primary input reads in each mode. One map instead of a ternary per
+ * attribute: in compare mode the field is the first of two supportconfigs, so it
+ * must say "A" or the reader cannot tell the two identical inputs apart.
+ */
+export const MODE_INPUTS: Record<AnalysisMode, { label: string; placeholder: string }> = {
+  supportconfig: { label: 'Supportconfig path', placeholder: UI.PLACEHOLDERS.FILE_PATH },
+  logdir: { label: 'SSSD log directory path', placeholder: UI.PLACEHOLDERS.LOG_DIR },
+  compare: { label: 'Supportconfig A path', placeholder: UI.PLACEHOLDERS.FILE_PATH },
+};
 
 /** Zoom bounds for the report view. */
 export const ZOOM = {

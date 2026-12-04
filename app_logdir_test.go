@@ -159,6 +159,34 @@ func TestAnalyzeLogDirKeepsValuesWithoutAnonymize(t *testing.T) {
 	}
 }
 
+// TestAnalyzeLogDirSessionReopensInRawLogMode is the regression this field
+// exists for: a raw-log report saved on disk must come back with its mode, or
+// the window offers the archive picker for a directory of logs.
+func TestAnalyzeLogDirSessionReopensInRawLogMode(t *testing.T) {
+	withSessionFile(t)
+	dir := writeRawLogFixture(t)
+
+	app := &App{}
+	report, err := app.AnalyzeLogDir(dir, true)
+	if err != nil {
+		t.Fatalf("AnalyzeLogDir: %v", err)
+	}
+	if _, err := app.SaveLastSession(report, true, constants.AnalysisModeLogDir); err != nil {
+		t.Fatalf("SaveLastSession: %v", err)
+	}
+
+	state, err := app.LoadLastSession()
+	if err != nil {
+		t.Fatalf("LoadLastSession: %v", err)
+	}
+	if state.Mode != constants.AnalysisModeLogDir {
+		t.Errorf("restored mode = %q, want %q", state.Mode, constants.AnalysisModeLogDir)
+	}
+	if state.Report.Timestamp == "" {
+		t.Error("the restored session carries no report")
+	}
+}
+
 // TestAnalyzeLogDirAcceptsASingleLogFile pins the second documented form of
 // -logdir: one rotated file is a valid target, not only a directory.
 func TestAnalyzeLogDirAcceptsASingleLogFile(t *testing.T) {
@@ -171,6 +199,10 @@ func TestAnalyzeLogDirAcceptsASingleLogFile(t *testing.T) {
 	}
 	if report.Timestamp == "" {
 		t.Error("the single-file analysis produced no report")
+	}
+	// The file was not merely resolved: it was scanned.
+	if len(report.SSSDLogErrors) == 0 {
+		t.Error("the rotated log file was accepted but no error was detected in it")
 	}
 }
 

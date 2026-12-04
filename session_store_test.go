@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"sssd-inspector/constants"
 )
 
 // withSessionFile points the store at a temporary path for one test.
@@ -30,6 +32,7 @@ func sessionState() SessionState {
 	return SessionState{
 		Version: sessionCacheVersion,
 		SavedAt: "2026-10-01T09:00:00Z",
+		Mode:    constants.AnalysisModeLogDir,
 		Report:  ReportData{Timestamp: "2026-10-01 09:00:00", Hostname: "redacted-host"},
 	}
 }
@@ -52,6 +55,55 @@ func TestSessionStoreRoundTrip(t *testing.T) {
 	}
 	if state.Report.Timestamp != "2026-10-01 09:00:00" {
 		t.Errorf("report timestamp = %q", state.Report.Timestamp)
+	}
+	if state.Mode != constants.AnalysisModeLogDir {
+		// The mode travels with the report: the selector must reopen on the
+		// input the analysis came from.
+		if state.Mode != constants.AnalysisModeLogDir {
+			t.Errorf("mode = %q, want %q", state.Mode, constants.AnalysisModeLogDir)
+		}
+	}
+}
+
+// writeRawSession stores a hand-written session document at path, creating the
+// directory writeSessionFile would have created.
+func writeRawSession(t *testing.T, path, document string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(document), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestSessionStoreFallsBackToSupportconfigMode: the mode is a preset for the
+// selector, not part of the report, so a file without the field (written before
+// it existed) and one carrying a value this build does not know both open —
+// with the default input selected instead of an error that throws the report
+// away.
+func TestSessionStoreFallsBackToSupportconfigMode(t *testing.T) {
+	cases := map[string]string{
+		"missing mode": `{"version":1,"saved_at":"2026-10-01T09:00:00Z","report":{"timestamp":"2026-10-01 09:00:00"}}`,
+		"unknown mode": `{"version":1,"saved_at":"2026-10-01T09:00:00Z","mode":"telepathy","report":{"timestamp":"2026-10-01 09:00:00"}}`,
+	}
+
+	for name, document := range cases {
+		t.Run(name, func(t *testing.T) {
+			path := withSessionFile(t)
+			writeRawSession(t, path, document)
+
+			state, err := readSessionFile(path)
+			if err != nil {
+				t.Fatalf("readSessionFile: %v", err)
+			}
+			if state.Mode != constants.AnalysisModeSupportconfig {
+				t.Errorf("mode = %q, want the default %q", state.Mode, constants.AnalysisModeSupportconfig)
+			}
+			if state.Report.Timestamp == "" {
+				t.Error("the report was dropped over the mode field")
+			}
+		})
 	}
 }
 

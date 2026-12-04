@@ -6,6 +6,8 @@ export function Analyze(arg1:string,arg2:boolean):Promise<main.ReportData>;
 
 export function AnalyzeLogDir(arg1:string,arg2:boolean):Promise<main.ReportData>;
 
+export function Compare(arg1:string,arg2:string,arg3:boolean):Promise<main.ComparisonReport>;
+
 export function GetCatalogInfo():Promise<main.CatalogInfo>;
 
 export function InstallCatalog(arg1:string,arg2:string):Promise<main.DefinitionSaveResult>;
@@ -24,11 +26,15 @@ export function OpenFileBrowser():Promise<string>;
 
 export function ReadRuleYAML(arg1:string):Promise<main.RuleDocument>;
 
+export function SaveCompareJSON(arg1:main.ComparisonReport):Promise<string>;
+
+export function SaveCompareTXT(arg1:main.ComparisonReport,arg2:string,arg3:string):Promise<string>;
+
 export function SaveHTML(arg1:main.ReportData):Promise<string>;
 
 export function SaveJSON(arg1:main.ReportData):Promise<string>;
 
-export function SaveLastSession(arg1:main.ReportData,arg2:boolean):Promise<string>;
+export function SaveLastSession(arg1:main.ReportData,arg2:boolean,arg3:string):Promise<string>;
 
 export function SavePDF(arg1:string):Promise<string>;
 

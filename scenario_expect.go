@@ -292,8 +292,14 @@ func compareScenario(exp *ScenarioExpect, rep *ReportData) []scenarioMismatch {
 // domain now carries two findings instead of one", and one changed count is
 // one line of output, not two.
 func compareFingerprint(kind string, want, got []string) []scenarioMismatch {
-	wantCount := parseFingerprint(want)
-	gotCount := parseFingerprint(got)
+	wantCount, err := parseFingerprint(want)
+	if err != nil {
+		return []scenarioMismatch{{Kind: kind, Detail: fmt.Sprintf("expected %v", err)}}
+	}
+	gotCount, err := parseFingerprint(got)
+	if err != nil {
+		return []scenarioMismatch{{Kind: kind, Detail: fmt.Sprintf("got %v", err)}}
+	}
 
 	all := make(map[string]int, len(wantCount)+len(gotCount))
 	for shape := range wantCount {
@@ -317,20 +323,23 @@ func compareFingerprint(kind string, want, got []string) []scenarioMismatch {
 }
 
 // parseFingerprint turns the manifest entries ("<shape>=<count>") into counts.
-// An entry without a count is one occurrence, so a hand-written manifest stays
-// valid.
-func parseFingerprint(entries []string) map[string]int {
+// An entry without a count is an error, not one occurrence: the manifest is
+// generated (-update-golden), so a bare entry is a typo or a hand edit, and
+// reading it as one would quietly accept a fingerprint nobody measured.
+func parseFingerprint(entries []string) (map[string]int, error) {
 	out := make(map[string]int, len(entries))
 	for _, entry := range entries {
-		shape, count := entry, 1
-		if i := strings.LastIndex(entry, "="); i > 0 {
-			if n, err := strconv.Atoi(entry[i+1:]); err == nil {
-				shape, count = entry[:i], n
-			}
+		i := strings.LastIndex(entry, "=")
+		if i <= 0 {
+			return nil, fmt.Errorf("fingerprint entry %q has no shape=<count>", entry)
 		}
-		out[shape] += count
+		count, err := strconv.Atoi(entry[i+1:])
+		if err != nil || count < 1 {
+			return nil, fmt.Errorf("fingerprint entry %q has an invalid count", entry)
+		}
+		out[entry[:i]] += count
 	}
-	return out
+	return out, nil
 }
 
 // countRule counts findings with the given RuleID.

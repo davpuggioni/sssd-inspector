@@ -61,6 +61,31 @@ func (a *App) emitEvent(event string, args ...interface{}) {
 	runtime.EventsEmit(a.ctx, event, args...)
 }
 
+// analysisProgress returns the reporter every analysis binding hands to the
+// engine: one place for the progress event the UI's bar listens to.
+func (a *App) analysisProgress() func(string, int) {
+	return func(msg string, pct int) {
+		a.emitEvent(constants.EventAnalyzeProgress, msg, pct)
+	}
+}
+
+// analysisContext is the context the analysis runs under: the Wails context
+// when the app is attached, a background one in tests (where a.ctx is nil).
+func (a *App) analysisContext() context.Context {
+	if a.ctx == nil {
+		return context.Background()
+	}
+	return a.ctx
+}
+
+// surfaceDefinitionProblems banners skipped rules/KB articles: the report
+// carries them too, but the event shows them before the user opens the report.
+func (a *App) surfaceDefinitionProblems(report ReportData) {
+	if len(report.Diagnostics) > 0 {
+		a.emitEvent(constants.EventDefinitionsWarning, report.Diagnostics)
+	}
+}
+
 // OpenFileBrowser opens a native file browser dialog for selecting supportconfig archives.
 // It returns the selected file path or an empty string if the user cancels the dialog.
 // The dialog filters for supportconfig archive files (.txz, .tar.xz) but also allows
@@ -105,11 +130,7 @@ func (a *App) OpenDirectoryBrowser() (string, error) {
 // Events:
 //   - Emits "analyze-progress" events with (message, percentage) tuples during processing
 func (a *App) Analyze(targetPath string, anonymize bool) (ReportData, error) {
-	// Emit progress directly to the Javascript UI
-	progressFunc := func(msg string, pct int) {
-		a.emitEvent(constants.EventAnalyzeProgress, msg, pct)
-	}
-
+	progressFunc := a.analysisProgress()
 	progressFunc(constants.MsgInitializing, constants.ProgressStart)
 
 	info, err := os.Stat(targetPath)
@@ -130,19 +151,9 @@ func (a *App) Analyze(targetPath string, anonymize bool) (ReportData, error) {
 		defer os.RemoveAll(dirPath)
 	}
 
-	ctx := a.ctx
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	report := analyzeData(ctx, dirPath, anonymize, progressFunc)
+	report := analyzeData(a.analysisContext(), dirPath, anonymize, progressFunc)
 	progressFunc(constants.MsgAnalysisComplete, constants.ProgressComplete)
-
-	// Surface definition-loading problems (skipped rules/KB articles) to the
-	// GUI: the report carries them too, but the event lets the frontend
-	// banner them immediately.
-	if len(report.Diagnostics) > 0 {
-		a.emitEvent(constants.EventDefinitionsWarning, report.Diagnostics)
-	}
+	a.surfaceDefinitionProblems(report)
 	return report, nil
 }
 
@@ -162,28 +173,61 @@ func (a *App) Analyze(targetPath string, anonymize bool) (ReportData, error) {
 //   - ReportData: The report, with log-derived summary, clusters and graph
 //   - error: Any error that occurred while resolving or scanning the logs
 func (a *App) AnalyzeLogDir(targetPath string, anonymize bool) (ReportData, error) {
-	progressFunc := func(msg string, pct int) {
-		a.emitEvent(constants.EventAnalyzeProgress, msg, pct)
-	}
-
-	progressFunc(constants.MsgInitializing, constants.ProgressStart)
+	progressFunc := a.analysisProgress()
 
 	dirPath, logFiles, err := collectLogFiles(targetPath)
 	if err != nil {
 		return ReportData{}, err
 	}
+	// One event, at the start: analyzeLogsOnly reports its own phases from 20%.
 	progressFunc(fmt.Sprintf("Found %d SSSD log files", len(logFiles)), constants.ProgressStart)
 
-	ctx := a.ctx
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	report := analyzeLogsOnly(ctx, dirPath, logFiles, anonymize, progressFunc)
+	report := analyzeLogsOnly(a.analysisContext(), dirPath, logFiles, anonymize, progressFunc)
 	progressFunc(constants.MsgAnalysisComplete, constants.ProgressComplete)
+	a.surfaceDefinitionProblems(report)
+	return report, nil
+}
 
-	if len(report.Diagnostics) > 0 {
-		a.emitEvent(constants.EventDefinitionsWarning, report.Diagnostics)
+// Compare analyzes two supportconfigs and returns the differential report
+// (-compare): findings common to both, findings unique to A (resolved) and to
+// B (new), plus the health-score delta (B − A, positive means B is healthier).
+//
+// Each side may be a directory or an archive; the resolution is
+// resolveComparePath, the same function the CLI uses, so the window accepts the
+// same inputs and reports the same resolution errors. Extracted archives are
+// removed on the way out, and anonymization applies to both sides.
+//
+// Parameters:
+//   - pathA: First supportconfig (directory or archive)
+//   - pathB: Second supportconfig (directory or archive)
+//   - anonymize: Whether to redact PII in both sides of the comparison
+//
+// Returns:
+//   - ComparisonReport: The two reports and the delta between them
+//   - error: Resolution or analysis error, including which side failed
+func (a *App) Compare(pathA, pathB string, anonymize bool) (ComparisonReport, error) {
+	progressFunc := a.analysisProgress()
+	if strings.TrimSpace(pathA) == "" || strings.TrimSpace(pathB) == "" {
+		return ComparisonReport{}, fmt.Errorf("compare requires two supportconfig paths")
 	}
+
+	dirA, extractedA, err := resolveComparePath(pathA, progressFunc)
+	if err != nil {
+		return ComparisonReport{}, fmt.Errorf("failed to resolve A: %w", err)
+	}
+	if extractedA {
+		defer os.RemoveAll(dirA)
+	}
+	dirB, extractedB, err := resolveComparePath(pathB, progressFunc)
+	if err != nil {
+		return ComparisonReport{}, fmt.Errorf("failed to resolve B: %w", err)
+	}
+	if extractedB {
+		defer os.RemoveAll(dirB)
+	}
+
+	report := CompareConfigsAnonymized(dirA, dirB, anonymize, progressFunc)
+	progressFunc(constants.MsgAnalysisComplete, constants.ProgressComplete)
 	return report, nil
 }
 
@@ -241,7 +285,7 @@ func (a *App) SaveJSON(report ReportData) (string, error) {
 		DefaultFilename: constants.DefaultJSONName,
 		Title:           "Save JSON Report",
 		Filters: []runtime.FileFilter{
-			{DisplayName: "JSON Report", Pattern: "*.json"},
+			{DisplayName: constants.FilterJSON, Pattern: constants.PatternJSON},
 		},
 	}
 	filePath, err := saveFileDialogFn(a.ctx, options)
@@ -256,6 +300,65 @@ func (a *App) SaveJSON(report ReportData) (string, error) {
 		return "", fmt.Errorf("failed to serialize JSON report: %w", err)
 	}
 	if err := os.WriteFile(filePath, data, 0644); err != nil {
+		return "", fmt.Errorf("failed to write file: %w", err)
+	}
+	return filePath, nil
+}
+
+// SaveCompareJSON saves the differential report (-compare) as the JSON document
+// the CLI writes with -compare -json: the same buildCompareJSON, pretty-printed
+// with two spaces, so the file attached from the window is the file support
+// already receives. The dialog defaults to the CLI's own compare_report.json.
+//
+// A dismissed dialog returns constants.ErrCancelled and writes nothing.
+func (a *App) SaveCompareJSON(report ComparisonReport) (string, error) {
+	options := runtime.SaveDialogOptions{
+		DefaultFilename: constants.DefaultCompareJSONName,
+		Title:           constants.TitleSaveCompareJSON,
+		Filters: []runtime.FileFilter{
+			{DisplayName: constants.FilterJSON, Pattern: constants.PatternJSON},
+		},
+	}
+	filePath, err := saveFileDialogFn(a.ctx, options)
+	if err != nil {
+		return "", err
+	}
+	if filePath == "" {
+		return constants.ErrCancelled, nil
+	}
+	data, err := buildCompareJSON(report)
+	if err != nil {
+		return "", fmt.Errorf("failed to serialize comparison JSON: %w", err)
+	}
+	if err := os.WriteFile(filePath, data, 0644); err != nil {
+		return "", fmt.Errorf("failed to write file: %w", err)
+	}
+	return filePath, nil
+}
+
+// SaveCompareTXT saves the differential report (-compare) as a text file: the
+// same text the CLI prints to stdout, from the same buildCompareText, so a
+// diff saved from the window is the diff support would have read in their
+// terminal. Both paths are needed because the text names them.
+//
+// A dismissed dialog returns constants.ErrCancelled and writes nothing.
+func (a *App) SaveCompareTXT(report ComparisonReport, pathA, pathB string) (string, error) {
+	options := runtime.SaveDialogOptions{
+		DefaultFilename: constants.DefaultCompareTXTName,
+		Title:           constants.TitleSaveCompareTXT,
+		Filters: []runtime.FileFilter{
+			{DisplayName: constants.FilterText, Pattern: constants.PatternText},
+		},
+	}
+	filePath, err := saveFileDialogFn(a.ctx, options)
+	if err != nil {
+		return "", err
+	}
+	if filePath == "" {
+		return constants.ErrCancelled, nil
+	}
+	data := buildCompareText(pathA, pathB, report)
+	if err := os.WriteFile(filePath, []byte(data), 0644); err != nil {
 		return "", fmt.Errorf("failed to write file: %w", err)
 	}
 	return filePath, nil
@@ -295,7 +398,11 @@ func (a *App) SaveHTML(report ReportData) (string, error) {
 // unscrubbed report is never written, because the file survives the session
 // (backups, synced homes, screen sharing) and nobody remembers it is there.
 // The returned path is empty when the save was skipped for that reason.
-func (a *App) SaveLastSession(report ReportData, anonymized bool) (string, error) {
+//
+// mode is the analysis mode the report was produced with (supportconfig or
+// logdir) and is restored with it, so the window reopens on the input the data
+// came from.
+func (a *App) SaveLastSession(report ReportData, anonymized bool, mode string) (string, error) {
 	if !anonymized {
 		return "", nil
 	}
@@ -303,7 +410,12 @@ func (a *App) SaveLastSession(report ReportData, anonymized bool) (string, error
 	if err != nil {
 		return "", err
 	}
-	state := SessionState{Version: sessionCacheVersion, SavedAt: time.Now().Format(time.RFC3339), Report: report}
+	state := SessionState{
+		Version: sessionCacheVersion,
+		SavedAt: time.Now().Format(time.RFC3339),
+		Mode:    mode,
+		Report:  report,
+	}
 	if err := writeSessionFile(path, state); err != nil {
 		return "", err
 	}

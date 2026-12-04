@@ -10,6 +10,10 @@ export function AnalyzeLogDir(arg1, arg2) {
   return window['go']['main']['App']['AnalyzeLogDir'](arg1, arg2);
 }
 
+export function Compare(arg1, arg2, arg3) {
+  return window['go']['main']['App']['Compare'](arg1, arg2, arg3);
+}
+
 export function GetCatalogInfo() {
   return window['go']['main']['App']['GetCatalogInfo']();
 }
@@ -46,6 +50,14 @@ export function ReadRuleYAML(arg1) {
   return window['go']['main']['App']['ReadRuleYAML'](arg1);
 }
 
+export function SaveCompareJSON(arg1) {
+  return window['go']['main']['App']['SaveCompareJSON'](arg1);
+}
+
+export function SaveCompareTXT(arg1, arg2, arg3) {
+  return window['go']['main']['App']['SaveCompareTXT'](arg1, arg2, arg3);
+}
+
 export function SaveHTML(arg1) {
   return window['go']['main']['App']['SaveHTML'](arg1);
 }
@@ -54,8 +66,8 @@ export function SaveJSON(arg1) {
   return window['go']['main']['App']['SaveJSON'](arg1);
 }
 
-export function SaveLastSession(arg1, arg2) {
-  return window['go']['main']['App']['SaveLastSession'](arg1, arg2);
+export function SaveLastSession(arg1, arg2, arg3) {
+  return window['go']['main']['App']['SaveLastSession'](arg1, arg2, arg3);
 }
 
 export function SavePDF(arg1) {

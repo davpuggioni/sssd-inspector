@@ -15,7 +15,7 @@ The license note is also printed at the bottom of every generated report.
 ### Correlation Graph & Diff Mode (Phase 4)
 - **Interactive SVG force-directed graph** — entities (domain/realm/hostname/DNS) → findings → evidence, rendered client-side with zero external dependencies
 - **Hover/click interactivity** — highlight connected nodes, drill-down panel with source path + line + evidence, severity filters, draggable nodes
-- **Diff mode (`-compare A:B`)** — differential analysis between two supportconfigs (paths separated by `:`): common findings, only-in-A, only-in-B, health-score delta; prints to stdout and optionally writes `compare_report.json` (with `-json`)
+- **Diff mode (`-compare`)** — differential analysis between two supportconfigs (`-compare A:B` in the terminal, the **Compare** mode in the window; the CLI separates the paths with `:`): common findings, only-in-A, only-in-B, health-score delta; prints to stdout and optionally writes `compare_report.json` (with `-json`)
 - **PII-safe** — graph labels, values, and evidence are anonymized alongside the rest of the report
 
 ### Executive Summary & Scoring (Phase 3+)
@@ -74,7 +74,7 @@ The license note is also printed at the bottom of every generated report.
 - **Dark Mode** — Automatic system theme detection with manual toggle
 - **Drag & Drop** — Supportconfig files can be dragged directly into the application
 - **Progress Tracking** — Real-time progress bar with detailed status messages during analysis
-- **Export Controls** — One-click export to TXT and PDF
+- **Export Controls** — One-click export to TXT, HTML, JSON and PDF, plus the diff's own JSON and TXT in Compare mode
 - **Zoom Controls** — Adjust report text size for comfortable reading
 - **Keyboard Shortcuts** — Ctrl+O (open), Ctrl+Enter (analyze), Ctrl+P (export PDF), Ctrl+S (export TXT)
 
@@ -153,7 +153,7 @@ sssd-inspector /path/to/supportconfig.txz -txt -html
 | `-v, --version` | Print program version |
 | `-analyze <path>` | Path to supportconfig directory or archive |
 | `-logdir <path>` | Analyze raw SSSD logs (no supportconfig): a directory of `*.log` files or a single log file, e.g. `/var/log/sssd`. Rotated logs (`*.log.N`, `*.log-<date>`) are included; `*.log.gz` are not. Takes precedence over `-analyze` |
-| `-compare <A:B>` | Differential analysis between two supportconfigs (CLI-only flag; paths separated by a single `:`) |
+| `-compare <A:B>` | Differential analysis between two supportconfigs (CLI flag; paths separated by a single `:`; the GUI's Compare mode takes the two paths as separate inputs) |
 | `-txt` | Generate a TXT report (default: both formats) |
 | `-html` | Generate an HTML report (default: both formats) |
 | `-json` | Generate a structured JSON report (full findings + graph + clusters) |
@@ -406,12 +406,12 @@ wails build -platform linux/amd64 -tags webkit2_41 -ldflags "-w -s" -clean 2>&1
 ### Workflow
 
 1. **Open the application** — A native window appears with the SSSD Inspector interface
-2. **Pick the input type** — the mode selector next to the path switches between **Supportconfig** (`-analyze`) and **SSSD logs** (`-logdir`, a directory of `*.log` files or a single log file); "Browse..." then opens the archive picker or the directory picker accordingly
-3. **Select a file** — Click "Browse..." or drag a supportconfig.txz (or an already-extracted supportconfig directory) into the input field
+2. **Pick the input type** — the mode selector next to the path switches between **Supportconfig** (`-analyze`), **SSSD logs** (`-logdir`, a directory of `*.log` files or a single log file) and **Compare** (`-compare`, two supportconfigs); "Browse..." then opens the archive picker or the directory picker accordingly
+3. **Select a file** — Click "Browse..." or drag a supportconfig.txz (or an already-extracted supportconfig directory) into the input field. In **Compare** mode a second input appears for supportconfig B, with its own "Browse..."
 4. **Configure options** — Check "Anonymize PII" if you need to redact sensitive information
 5. **Start analysis** — Click "Analyze" (or `Ctrl+Enter`) and watch the progress bar fill in real-time
 6. **Review results** — Browse through system info, problems, warnings, error details, timeline, KB articles (each with the log lines that matched) and the correlation graph. In raw-log mode the system fields report "N/A (raw log mode)": there is no supportconfig to read them from
-7. **Export** — Click "Export PDF" (print-ready via browser dialog), "Export TXT", "Export HTML" (the same standalone file the CLI writes with `-html`) or "Export JSON" for the report file
+7. **Export** — Click "Export PDF" (print-ready via browser dialog), "Export TXT", "Export HTML" (the same standalone file the CLI writes with `-html`) or "Export JSON" for the report file. In **Compare** mode the diff has its own exports: "Export diff JSON" (the same `compare_report.json` the CLI writes with `-compare -json`) and "Export diff TXT" (the text the CLI prints to stdout)
 8. **Resume later** — an anonymized analysis is remembered on disk (`~/.config/sssd-inspector/last-analysis.json`), so restarting the application reopens the last report; a report analyzed without "Anonymize PII" is never written there
 
 ### Definitions Studio (`Ctrl+2`)
@@ -639,7 +639,7 @@ The application supports YAML-based configuration in multiple locations (checked
 # SSSD Inspector Configuration
 app:
   name: "SSSD Inspector"
-  version: "0.2.5"
+  version: "0.2.6"
 
 analysis:
   max_file_size: "100MB"

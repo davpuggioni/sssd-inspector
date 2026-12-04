@@ -102,13 +102,27 @@ function shim() {
     kernel_version: 'N/A (raw log mode)',
   };
 
+  // Differential analysis (-compare): one entry per group, so a scene that
+  // renders only the header would miss a broken section.
+  const comparison = {
+    a: report,
+    b: report,
+    common: ['crypto||RC4 enctype found'],
+    only_in_a: ['dns||Resolver slow in A'],
+    only_in_b: ['dns||Resolver unreachable in B'],
+    score_delta: 12,
+  };
+
   window.go = { main: { App: {
     Analyze: ok(report),
     AnalyzeLogDir: ok(rawLogReport),
+    Compare: ok(comparison),
     OpenFileBrowser: ok('/tmp/supportconfig.txz'),
     OpenDirectoryBrowser: ok('/var/log/sssd'),
     SaveTXT: ok('report.txt'),
     SaveJSON: ok('report.json'),
+    SaveCompareJSON: ok('compare_report.json'),
+    SaveCompareTXT: ok('compare_report.txt'),
     SavePDF: ok('report.pdf'),
     ListDefinitions: ok(inventory),
     ValidateRuleYAML: ok(valid),
@@ -174,6 +188,22 @@ function shim() {
       type(document.querySelector('#filePath'), '/var/log/sssd');
       byText('button', 'Analyze').click();
     }, 150);
+  } else if (scene === 'compare') {
+    // Compare mode: the second input only exists here, and the analyze button
+    // becomes Compare. Both paths are filled, so a missing input in the markup
+    // fails the scene instead of silently comparing an empty path.
+    setTimeout(() => {
+      const select = document.querySelector('#analysisMode');
+      select.value = 'compare';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      type(document.querySelector('#filePath'), '/tmp/supportconfig-a.txz');
+      type(document.querySelector('#comparePath'), '/tmp/supportconfig-b.txz');
+      byText('button', 'Compare').click();
+    }, 150);
+    // Both diff exports are clicked; the banner shows the last message, so
+    // the marker below asserts the JSON export and the TXT one still ran.
+    setTimeout(() => byText('button', 'Export diff TXT').click(), 900);
+    setTimeout(() => byText('button', 'Export diff JSON').click(), 1500);
   } else if (scene === 'studio') {
     setTimeout(() => byText('button', 'Definitions Studio').click(), 150);
     setTimeout(() => byText('button', 'Validate').click(), 400);
@@ -235,6 +265,14 @@ const scenes = [
     ['mode selector', 'analysisMode'],
     ['raw-log report', 'N/A (raw log mode)'],
     ['report heading', 'Analysis Report'],
+  ] },
+  { name: 'compare', markers: [
+    ['comparison heading', 'Comparison Report'],
+    ['score delta', 'Score delta'],
+    ['resolved group', 'Resolver slow in A'],
+    ['new group', 'Resolver unreachable in B'],
+    ['second input', 'comparePath'],
+    ['compare export', 'Comparison JSON saved to: compare_report.json'],
   ] },
   { name: 'graph', markers: [
     ['graph section', 'Correlation Graph'],

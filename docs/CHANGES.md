@@ -1,5 +1,31 @@
 # Implementation Summary
 
+## 2026-12-04 — Differential analysis reaches the window
+
+* **`-compare` was CLI-only.** Comparing "before" and "after" a change meant
+  leaving the window. The analysis mode selector gained **Compare**: two paths
+  (A and B, each with its own Browse), the CLI's archive rules applied to both,
+  and a differential view with the two health scores, the delta and the
+  RESOLVED / NEW / UNCHANGED groups the terminal prints.
+* **One resolution path, not two.** The CLI's local `resolveDir` became
+  `resolveComparePath` in `shared.go`, used by both `runCompare` and the new
+  `Compare` binding: directory or archive, same messages ("failed to resolve
+  A: …"), same cleanup of extracted archives. `runCompare` moved to
+  `compare_cli.go`, outside the `cli` build tag, so a test can run the CLI's
+  own entry point against the binding.
+* **The diff is tested against the CLI, not against expectations written
+  twice**: same score delta, same health scores, same key sets in all three
+  groups, and identical error strings for a missing side. Anonymization applies
+  to both sides (a single unscrubbed side would leak through the comparison).
+* **The diff can leave the window**: "Export diff JSON" (`SaveCompareJSON`)
+  writes the same `compare_report.json` the CLI writes with `-compare -json`,
+  byte for byte — one `buildCompareJSON` for both — and defaults to the CLI's
+  own file name. A test compares the two files on the same two supportconfigs.
+* **And it reads as it would in the terminal**: "Export diff TXT"
+  (`SaveCompareTXT`) writes the exact text `-compare` prints to stdout — one
+  `buildCompareText` for both — as `compare_report.txt`; a test compares the
+  file with that text byte for byte.
+
 ## 2026-12-04 — Raw SSSD log mode reaches the window
 
 * **`-logdir` was CLI-only.** A user holding a directory of SSSD logs had to
@@ -13,6 +39,12 @@
   the binding against the CLI functions on the same fixture. Paths the CLI
   refuses (missing, not a log file, no logs in the directory) produce the CLI's
   exact message in the window.
+* **The mode survives a restart.** `SessionState` gained `mode`, so a
+  restored raw-log analysis reopens with the **SSSD logs** input selected and
+  the next Analyze calls `AnalyzeLogDir` instead of offering the archive
+  picker. Sessions written before the field existed — or carrying a value this
+  build does not know — read back as `supportconfig`, because the mode is a
+  preset for the selector: it is never a reason to throw a readable report away.
 * **The mode is explicit, not guessed.** A supportconfig archive pasted in
   raw-log mode is refused with "switch the analysis mode to Supportconfig"
   instead of failing later with a message about log files. Only anonymized

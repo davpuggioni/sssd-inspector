@@ -1,0 +1,60 @@
+// compare_cli.go
+//
+// runCompare is the CLI entry point for differential analysis. It lives
+// outside the cli build tag so the GUI can be tested against it: the window
+// and the terminal must produce the same diff from the same two paths, and a
+// test that runs both is the only thing that keeps that true.
+package main
+
+import (
+	"fmt"
+	"os"
+
+	"sssd-inspector/constants"
+)
+
+// runCompare executes a differential analysis between two supportconfig
+// directories and writes a comparison report (TXT and/or JSON).
+func runCompare(pathA, pathB string, anonymize, genJSON bool) error {
+	extractProgress := func(msg string, pct int) {
+		fmt.Fprintf(os.Stderr, "[extract %3d%%] %s\n", pct, msg)
+	}
+
+	extractDirA, isArchiveA, err := resolveComparePath(pathA, extractProgress)
+	if err != nil {
+		return fmt.Errorf("failed to resolve A: %w", err)
+	}
+	extractDirB, isArchiveB, err := resolveComparePath(pathB, extractProgress)
+	if err != nil {
+		return fmt.Errorf("failed to resolve B: %w", err)
+	}
+	defer func() {
+		if isArchiveA {
+			os.RemoveAll(extractDirA)
+		}
+		if isArchiveB {
+			os.RemoveAll(extractDirB)
+		}
+	}()
+
+	progressFunc := func(msg string, pct int) {
+		fmt.Fprintf(os.Stderr, "[Compare %3d%%] %s\n", pct, msg)
+	}
+
+	result := CompareConfigsAnonymized(extractDirA, extractDirB, anonymize, progressFunc)
+
+	fmt.Print(buildCompareText(pathA, pathB, result))
+
+	if genJSON {
+		data, err := buildCompareJSON(result)
+		if err != nil {
+			return fmt.Errorf("failed to serialize comparison JSON: %w", err)
+		}
+		if err := os.WriteFile(constants.DefaultCompareJSONName, data, 0644); err != nil {
+			return fmt.Errorf("failed to write %s: %w", constants.DefaultCompareJSONName, err)
+		}
+		fmt.Println("JSON comparison report saved to: " + constants.DefaultCompareJSONName)
+	}
+
+	return nil
+}

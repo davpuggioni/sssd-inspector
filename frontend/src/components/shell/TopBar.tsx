@@ -1,7 +1,7 @@
 // TopBar — application title, view switch, analysis controls and export/zoom
 // actions. Markup and CSS classes are those of the legacy shell, plus the new
 // .tab-bar used to reach the Definitions Studio.
-import { ANALYSIS_MODES, UI, ZOOM } from '../../config/ui';
+import { ANALYSIS_MODES, MODE_INPUTS, UI, ZOOM } from '../../config/ui';
 import type { AnalysisMode } from '../../config/ui';
 import type { Theme } from '../../hooks/useTheme';
 
@@ -14,10 +14,15 @@ export interface TopBarProps {
   onModeChange: (mode: AnalysisMode) => void;
   path: string;
   onPathChange: (value: string) => void;
+  /** Second supportconfig, only shown in compare mode. */
+  comparePath: string;
+  onComparePathChange: (value: string) => void;
+  onBrowseSecond: () => void;
   anonymize: boolean;
   onAnonymizeChange: (value: boolean) => void;
   busy: boolean;
   hasReport: boolean;
+  hasComparison: boolean;
   analyzeLabel: string;
   onBrowse: () => void;
   onAnalyze: () => void;
@@ -25,6 +30,8 @@ export interface TopBarProps {
   onExportTxt: () => void;
   onExportHtml: () => void;
   onExportJson: () => void;
+  onExportCompareJson: () => void;
+  onExportCompareTxt: () => void;
   zoom: number;
   onZoomIn: () => void;
   onZoomOut: () => void;
@@ -39,10 +46,12 @@ const TABS: Array<{ key: TabKey; label: string; hint: string }> = [
 
 export function TopBar(props: TopBarProps) {
   const {
-    tab, onTabChange, mode, onModeChange, path, onPathChange, anonymize, onAnonymizeChange, busy,
-    hasReport, analyzeLabel, onBrowse, onAnalyze, onExportPdf, onExportTxt,
-    onExportHtml, onExportJson, zoom, onZoomIn, onZoomOut, theme, onToggleTheme,
+    tab, onTabChange, mode, onModeChange, path, onPathChange, comparePath, onComparePathChange,
+    onBrowseSecond, anonymize, onAnonymizeChange, busy,
+    hasReport, hasComparison, analyzeLabel, onBrowse, onAnalyze, onExportPdf, onExportTxt,
+    onExportHtml, onExportJson, onExportCompareJson, onExportCompareTxt, zoom, onZoomIn, onZoomOut, theme, onToggleTheme,
   } = props;
+  const input = MODE_INPUTS[mode];
 
   return (
     <header className="top-bar">
@@ -82,15 +91,39 @@ export function TopBar(props: TopBarProps) {
           id="filePath"
           type="text"
           className="file-path-input"
-          placeholder={mode === 'logdir' ? UI.PLACEHOLDERS.LOG_DIR : UI.PLACEHOLDERS.FILE_PATH}
+          placeholder={input.placeholder}
           value={path}
           disabled={busy}
-          aria-label={mode === 'logdir' ? 'SSSD log directory path' : 'Supportconfig path'}
+          aria-label={input.label}
           onChange={(event) => onPathChange(event.target.value)}
         />
         <button id="browseBtn" type="button" className="btn btn-secondary" disabled={busy} onClick={onBrowse}>
           {UI.BUTTONS.BROWSE}
         </button>
+        {mode === 'compare' && (
+          <>
+            <input
+              id="comparePath"
+              type="text"
+              className="file-path-input"
+              placeholder={UI.PLACEHOLDERS.COMPARE_B}
+              value={comparePath}
+              disabled={busy}
+              aria-label="Supportconfig B path"
+              onChange={(event) => onComparePathChange(event.target.value)}
+            />
+            <button
+              id="browseSecondBtn"
+              type="button"
+              className="btn btn-secondary"
+              title="Select the second supportconfig to compare"
+              disabled={busy}
+              onClick={onBrowseSecond}
+            >
+              {UI.BUTTONS.BROWSE}
+            </button>
+          </>
+        )}
         <label className="anonymize-label" title={UI.TOOLTIPS.ANONYMIZE}>
           <input
             type="checkbox"
@@ -105,6 +138,28 @@ export function TopBar(props: TopBarProps) {
         <button id="analyzeBtn" type="button" className="btn btn-primary" disabled={busy} onClick={onAnalyze}>
           {analyzeLabel}
         </button>
+        {hasComparison && (
+          <>
+            <button
+              id="exportCompareJsonBtn"
+              type="button"
+              className="btn btn-secondary"
+              title="Export the differential report as the JSON document the CLI writes to compare_report.json"
+              onClick={onExportCompareJson}
+            >
+              Export diff JSON
+            </button>
+            <button
+              id="exportCompareTxtBtn"
+              type="button"
+              className="btn btn-info"
+              title="Export the differential report as the text the CLI prints with -compare"
+              onClick={onExportCompareTxt}
+            >
+              Export diff TXT
+            </button>
+          </>
+        )}
         {hasReport && (
           <>
             <button id="exportPdfBtn" type="button" className="btn btn-success" onClick={onExportPdf}>

@@ -7,7 +7,7 @@ import "time"
 const (
 	// App metadata
 	AppName    = "SSSD Inspector"
-	AppVersion = "0.2.5"
+	AppVersion = "0.2.6"
 
 	// Window dimensions
 	DefaultWindowWidth  = 1024
@@ -173,6 +173,14 @@ const RawSSDLLogSuffix = ".log"
 // redaction token: see isRedactableToken in analyzer_core.go.
 const RawLogModeNA = "N/A (raw log mode)"
 
+// Analysis modes of the GUI. The last session stores the mode it was produced
+// with, so a restored report reopens in that mode: a raw-log report reopened in
+// supportconfig mode would offer the archive picker for a directory of logs.
+const (
+	AnalysisModeSupportconfig = "supportconfig"
+	AnalysisModeLogDir        = "logdir"
+)
+
 // Service status constants
 const (
 	StatusNotRunning    = "Not Running / Unknown"
@@ -219,6 +227,10 @@ const (
 	TitleSavePDF      = "Save PDF Report"
 	TitleSaveTXT      = "Save TXT Report"
 	TitleSaveHTML     = "Save HTML Report"
+	// TitleSaveCompareJSON names the differential report export (-compare).
+	TitleSaveCompareJSON = "Save Comparison JSON Report"
+	// TitleSaveCompareTXT names the text export of the same diff.
+	TitleSaveCompareTXT = "Save Comparison TXT Report"
 
 	// File filters
 	FilterSupportconfig = "Supportconfig Archives (*.txz, *.tar.xz)"
@@ -226,6 +238,7 @@ const (
 	FilterPDF           = "PDF Document (*.pdf)"
 	FilterText          = "Text Document (*.txt)"
 	FilterHTML          = "HTML Document (*.html)"
+	FilterJSON          = "JSON Report (*.json)"
 
 	// Filter patterns
 	PatternSupportconfig = "*.txz;*.tar.xz"
@@ -233,6 +246,7 @@ const (
 	PatternPDF           = "*.pdf"
 	PatternText          = "*.txt"
 	PatternHTML          = "*.html"
+	PatternJSON          = "*.json"
 
 	// Default filenames
 	DefaultPDFName  = "SSSD_Analysis_Report.pdf"
@@ -240,6 +254,12 @@ const (
 	DefaultHTMLName = "SSSD_Analysis_Report.html"
 	// DefaultJSONName is the default file name for the machine-readable JSON report.
 	DefaultJSONName = "SSSD_Analysis_Report.json"
+	// DefaultCompareJSONName is the file the CLI writes with
+	// -compare -json; the GUI defaults to the same name.
+	DefaultCompareJSONName = "compare_report.json"
+	// DefaultCompareTXTName mirrors it for the text export: the CLI prints
+	// that text to stdout and writes no file.
+	DefaultCompareTXTName = "compare_report.txt"
 )
 
 // Event constants

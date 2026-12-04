@@ -73,6 +73,35 @@ try {
 
 ---
 
+### Compare
+
+**Signature**: `Compare(pathA string, pathB string, anonymize bool) (ComparisonReport, error)`
+
+**Description**: Differential analysis (`-compare`) between two supportconfigs. Both sides may be a directory or an archive: the resolution is the CLI's own `resolveComparePath`, so the window and the terminal accept the same inputs and report the same errors ("failed to resolve A: …"). Extracted archives are removed after the analysis.
+
+**Parameters**:
+- `pathA` (string): First supportconfig (directory or archive)
+- `pathB` (string): Second supportconfig (directory or archive)
+- `anonymize` (bool): Redact PII in **both** sides; the diff carries both reports
+
+**Returns**:
+- `ComparisonReport`: `{a, b, common, only_in_a, only_in_b, score_delta}`. `score_delta` is `health_score(B) − health_score(A)`, so a positive value means B is healthier. Group keys are `category||message` for a finding and `cluster||description` for a temporal cluster, exactly as the CLI prints them.
+- `error`: Resolution error naming the failing side, or "compare requires two supportconfig paths"
+
+**Example Usage**:
+```javascript
+try {
+    const diff = await Compare("/cases/before.txz", "/cases/after.txz", true);
+    console.log(`score ${diff.a.summary.health_score} -> ${diff.b.summary.health_score} (${diff.score_delta})`);
+} catch (error) {
+    console.error("Comparison failed:", error);
+}
+```
+
+**Progress Events**: emits `analyze-progress`, with the two analyses scaled into 10–45% and 50–85%.
+
+---
+
 ### OpenFileBrowser
 
 **Signature**: `OpenFileBrowser() (string, error)`
@@ -163,7 +192,7 @@ case when the recipient has no SSSD Inspector.
 
 ### SaveLastSession
 
-**Signature**: `SaveLastSession(report ReportData, anonymized bool) (string, error)`
+**Signature**: `SaveLastSession(report ReportData, anonymized bool, mode string) (string, error)`
 
 **Description**: Mirrors the last analysis on disk so a restart reopens it
 (`<config>/sssd-inspector/last-analysis.json`).
@@ -171,7 +200,9 @@ case when the recipient has no SSSD Inspector.
 `anonymized` is the flag the analysis ran with and is enforced, not trusted:
 an unscrubbed report is **never** written, because the file outlives the
 session (backups, synced home directories, screen sharing). In that case the
-call succeeds with an empty path. The write is atomic (temporary file +
+call succeeds with an empty path. `mode` is `supportconfig` or `logdir` and is
+stored with the report, so a restored raw-log analysis reopens on the raw-log
+input instead of the archive picker. The write is atomic (temporary file +
 rename) and private (`0600` inside a `0700` directory).
 
 **Returns**:
@@ -191,7 +222,10 @@ error so the GUI can say the saved analysis was ignored — a cache that stopped
 working must not look like a cache that was never written.
 
 **Returns**:
-- `SessionState`: `{version, saved_at, report}`
+- `SessionState`: `{version, saved_at, mode, report}` — `mode` is
+  `supportconfig` or `logdir`. A file written before the field existed, or one
+  carrying a value this build does not know, reads back as `supportconfig`: the
+  mode is a preset for the selector and never a reason to discard the report
 - `error`: Unreadable or foreign-version file
 
 ---
@@ -219,6 +253,60 @@ try {
     }
 } catch (error) {
     console.error("Text save error:", error);
+}
+```
+
+---
+
+### SaveCompareJSON
+
+**Signature**: `SaveCompareJSON(report ComparisonReport) (string, error)`
+
+**Description**: Saves the differential report (-compare) as the same JSON document the CLI writes to `compare_report.json` with `-compare -json`: same serializer (`buildCompareJSON`), two-space indentation, same default file name. The file attached from the window is the file support already receives.
+
+**Parameters**:
+- `report` (ComparisonReport): The diff returned by `Compare`
+
+**Returns**:
+- `string`: Path where the file was saved, or `constants.ErrCancelled`
+  (`"operation cancelled"`) when the dialog was dismissed
+- `error`: Error if serialization or the write fails
+
+**Example Usage**:
+```javascript
+const diff = await Compare("/cases/before.txz", "/cases/after.txz", true);
+try {
+    const savedPath = await SaveCompareJSON(diff);
+    console.log("Comparison saved to:", savedPath);
+} catch (error) {
+    console.error("Comparison export error:", error);
+}
+```
+
+---
+
+### SaveCompareTXT
+
+**Signature**: `SaveCompareTXT(report ComparisonReport, pathA string, pathB string) (string, error)`
+
+**Description**: Saves the differential report as the text the CLI prints to stdout with `-compare` (the terminal mode writes no file): same `buildCompareText`, same header and sections, default file `compare_report.txt`. Both paths are needed because the text names them.
+
+**Parameters**:
+- `report` (ComparisonReport): The diff returned by `Compare`
+- `pathA`, `pathB` (string): The two paths the diff was run on
+
+**Returns**:
+- `string`: Path where the file was saved, or `constants.ErrCancelled` if the dialog was dismissed
+- `error`: Error if the write fails
+
+**Example Usage**:
+```javascript
+const diff = await Compare("/cases/before.txz", "/cases/after.txz", true);
+try {
+    const savedPath = await SaveCompareTXT(diff, "/cases/before.txz", "/cases/after.txz");
+    console.log("Comparison text saved to:", savedPath);
+} catch (error) {
+    console.error("Comparison text save error:", error);
 }
 ```
 

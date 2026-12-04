@@ -250,6 +250,7 @@ describe('App — HTML export and the saved session', () => {
     backend.loadLastSession.mockResolvedValueOnce({
       version: 1,
       saved_at: '2026-10-02T08:00:00Z',
+      mode: 'supportconfig',
       report: makeReport(),
     });
     render(<App />);
@@ -279,6 +280,7 @@ describe('App — HTML export and the saved session', () => {
     expect(backend.saveLastSession).toHaveBeenCalledWith(
       expect.objectContaining({ timestamp: '2026-09-29 10:00:00' }),
       true,
+      'supportconfig',
     );
 
     // A second run without anonymization must not add another save: the file

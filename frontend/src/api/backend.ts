@@ -10,6 +10,7 @@
 import {
   Analyze,
   AnalyzeLogDir,
+  Compare,
   GetCatalogInfo,
   InstallCatalog,
   ListDefinitions,
@@ -19,6 +20,8 @@ import {
   OpenDirectoryBrowser,
   OpenFileBrowser,
   ReadRuleYAML,
+  SaveCompareJSON,
+  SaveCompareTXT,
   SaveHTML,
   SaveJSON,
   SaveLastSession,
@@ -35,6 +38,7 @@ import { main } from '../../wailsjs/go/models';
 // Types: aliases of the generated models, so the UI cannot drift from Go.
 // ---------------------------------------------------------------------------
 export type ReportData = main.ReportData;
+export type ComparisonReport = main.ComparisonReport;
 export type SessionState = main.SessionState;
 export type ExecutiveSummary = main.ExecutiveSummary;
 export type ConfigFinding = main.ConfigFinding;
@@ -127,6 +131,16 @@ export async function openDirectoryBrowser(): Promise<string> {
   return OpenDirectoryBrowser();
 }
 
+/**
+ * Differential analysis (-compare): both sides go through the CLI's own path
+ * resolution, so an archive and a directory are equally acceptable and a bad
+ * path fails with the message the terminal prints.
+ */
+export async function compare(pathA: string, pathB: string, anonymize: boolean): Promise<ComparisonReport> {
+  requireBackend();
+  return Compare(pathA, pathB, anonymize);
+}
+
 export async function savePdf(base64Pdf: string): Promise<string> {
   requireBackend();
   return SavePDF(base64Pdf);
@@ -142,6 +156,22 @@ export async function saveJson(report: ReportData): Promise<string> {
   return SaveJSON(report);
 }
 
+/** The differential report, as the compare_report.json the CLI writes. */
+export async function saveCompareJson(report: ComparisonReport): Promise<string> {
+  requireBackend();
+  return SaveCompareJSON(report);
+}
+
+/** The same diff, as the text the CLI prints to stdout with -compare. */
+export async function saveCompareTxt(
+  report: ComparisonReport,
+  pathA: string,
+  pathB: string,
+): Promise<string> {
+  requireBackend();
+  return SaveCompareTXT(report, pathA, pathB);
+}
+
 /** The standalone HTML report: the export the CLI already had (-html). */
 export async function saveHtml(report: ReportData): Promise<string> {
   requireBackend();
@@ -151,11 +181,16 @@ export async function saveHtml(report: ReportData): Promise<string> {
 /**
  * Remember the last analysis so a restart reopens it. `anonymized` is the flag
  * the run used: the Go side refuses to persist an unscrubbed report, so the
- * value must be the truth and not a convenience.
+ * value must be the truth and not a convenience. `mode` travels with the
+ * report so the restored window offers the input the analysis came from.
  */
-export async function saveLastSession(report: ReportData, anonymized: boolean): Promise<string> {
+export async function saveLastSession(
+  report: ReportData,
+  anonymized: boolean,
+  mode: string,
+): Promise<string> {
   requireBackend();
-  return SaveLastSession(report, anonymized);
+  return SaveLastSession(report, anonymized, mode);
 }
 
 /** The saved session, or an empty state on a cold start. */

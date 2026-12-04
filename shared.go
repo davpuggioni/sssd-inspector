@@ -3,10 +3,12 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"sssd-inspector/config"
@@ -86,6 +88,75 @@ func runCLI(path string, genTxt bool, genHtml bool, anonymize bool, genJSON bool
 	baseName := filepath.Base(path)
 
 	return writeReports(report, baseName, reportText, genTxt, genHtml, genJSON)
+}
+
+// buildCompareJSON renders the differential report exactly as written to
+// compare_report.json: two-space indentation, the same document the CLI writes
+// with -compare -json. Shared by the CLI and the GUI export so a case attached
+// from the window is the file support receives.
+func buildCompareJSON(report ComparisonReport) ([]byte, error) {
+	return json.MarshalIndent(report, "", "  ")
+}
+
+// buildCompareText renders the differential report as the CLI prints it with
+// -compare: the same header, counts and RESOLVED/NEW/UNCHANGED sections. Shared
+// by the terminal and the GUI's TXT export, so a saved diff is the text support
+// would have read in the terminal.
+func buildCompareText(pathA, pathB string, report ComparisonReport) string {
+	var sb strings.Builder
+	sb.WriteString("============================================================\n")
+	sb.WriteString("       SUPPORTCONFIG SSSD COMPARISON REPORT (DIFF)\n")
+	sb.WriteString("============================================================\n")
+	fmt.Fprintf(&sb, " Supportconfig A: %s\n", pathA)
+	fmt.Fprintf(&sb, " Supportconfig B: %s\n", pathB)
+	fmt.Fprintf(&sb, " Health Score A:  %d/100\n", report.A.Summary.HealthScore)
+	fmt.Fprintf(&sb, " Health Score B:  %d/100\n", report.B.Summary.HealthScore)
+	fmt.Fprintf(&sb, " Score Delta:     %+d\n", report.ScoreDelta)
+	sb.WriteString("------------------------------------------------------------\n")
+	fmt.Fprintf(&sb, " Common findings:    %d\n", len(report.Common))
+	fmt.Fprintf(&sb, " Only in A:          %d\n", len(report.OnlyInA))
+	fmt.Fprintf(&sb, " Only in B:          %d\n", len(report.OnlyInB))
+	sb.WriteString("============================================================\n\n")
+
+	for _, group := range []struct {
+		title, marker string
+		entries       []string
+	}{
+		{"--- RESOLVED (present in A, absent in B) ---", "[✓]", report.OnlyInA},
+		{"--- NEW (present in B, absent in A) ---", "[✗]", report.OnlyInB},
+		{"--- UNCHANGED (present in both) ---", "[=]", report.Common},
+	} {
+		if len(group.entries) == 0 {
+			continue
+		}
+		sb.WriteString(group.title + "\n")
+		for _, entry := range group.entries {
+			fmt.Fprintf(&sb, "  %s %s\n", group.marker, entry)
+		}
+		sb.WriteString("\n")
+	}
+	return sb.String()
+}
+
+// resolveComparePath resolves one side of a differential analysis (-compare):
+// a supportconfig directory is used as it is, an archive is extracted to a
+// temporary directory that the caller must remove (extracted reports that).
+//
+// Shared by the CLI and the GUI binding so the two front ends accept exactly
+// the same inputs and fail with the same messages.
+func resolveComparePath(path string, progress func(string, int)) (dir string, extracted bool, err error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return path, false, err
+	}
+	if info.IsDir() {
+		return path, false, nil
+	}
+	dir, err = extractArchiveToTemp(path, progress)
+	if err != nil {
+		return path, false, err
+	}
+	return dir, true, nil
 }
 
 // writeReports renders the requested report formats as <baseName>_report.* in

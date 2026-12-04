@@ -5,13 +5,19 @@
 // LAST dot in the name and compared it against ['.txz', '.tar.xz'], so
 // "supportconfig.tar.xz" reduced to ".xz" and was rejected — the GUI refused
 // the most common supportconfig filename that its own file dialog offers
-// (constants.PatternSupportconfig in Go is "*.txz;*.tar.xz"). Matching the
-// longest supported suffix instead fixes that and keeps the check honest.
+// (constants.PatternSupportconfig in Go is "*.txz;*.tar.xz"). Testing the whole
+// name against each suffix fixes that and keeps the check honest.
 import { SUPPORTED_EXTENSIONS } from '../config/ui';
 
 export interface FileValidationResult {
   isValid: boolean;
   message: string;
+}
+
+/** True when the name ends with one of the archive suffixes the Go side opens. */
+function hasArchiveSuffix(path: string): boolean {
+  const name = path.trim().toLowerCase();
+  return SUPPORTED_EXTENSIONS.some((extension) => name.endsWith(extension));
 }
 /**
  * True when the path is something the analyser can open: a supported archive,
@@ -26,13 +32,11 @@ export function validateArchivePath(path: string): FileValidationResult {
     return { isValid: false, message: 'File name is required' };
   }
 
-  const name = path.trim().toLowerCase();
-  // Longest first, so ".tar.xz" is tested before ".xz" could ever match.
-  const supported = [...SUPPORTED_EXTENSIONS].sort((a, b) => b.length - a.length);
-  if (supported.some((extension) => name.endsWith(extension))) {
+  if (hasArchiveSuffix(path)) {
     return { isValid: true, message: 'File format is supported' };
   }
 
+  const name = path.trim().toLowerCase();
   const lastSegment = name.split('/').pop() ?? name;
   if (!lastSegment.includes('.')) {
     return { isValid: true, message: 'Assuming an already-extracted supportconfig directory' };
@@ -56,8 +60,7 @@ export function validateLogDirPath(path: string): FileValidationResult {
     return { isValid: false, message: 'Log directory path is required' };
   }
 
-  const name = path.trim().toLowerCase();
-  if (SUPPORTED_EXTENSIONS.some((extension) => name.endsWith(extension))) {
+  if (hasArchiveSuffix(path)) {
     return {
       isValid: false,
       message: 'That is a supportconfig archive: switch the analysis mode to Supportconfig to read it',

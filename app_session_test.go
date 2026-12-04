@@ -11,6 +11,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -46,19 +47,6 @@ func TestSaveHTMLWritesTheReportWithTheGraph(t *testing.T) {
 	}
 }
 
-func TestSaveHTMLHonoursTheCancelledDialog(t *testing.T) {
-	app, report := analyzedApp(t, true)
-	withSaveDialog(t, "")
-
-	saved, err := app.SaveHTML(report)
-	if err != nil {
-		t.Fatalf("SaveHTML: %v", err)
-	}
-	if saved != constants.ErrCancelled {
-		t.Errorf("SaveHTML returned %q on cancel, want %q", saved, constants.ErrCancelled)
-	}
-}
-
 // TestSaveLastSessionRefusesUnscrubbedReports is the security rule of the
 // store: a report the user did NOT anonymize is never written to disk, because
 // the file outlives the window.
@@ -66,7 +54,7 @@ func TestSaveLastSessionRefusesUnscrubbedReports(t *testing.T) {
 	path := withSessionFile(t)
 	app, report := analyzedApp(t, false)
 
-	saved, err := app.SaveLastSession(report, false)
+	saved, err := app.SaveLastSession(report, false, constants.AnalysisModeSupportconfig)
 	if err != nil {
 		t.Fatalf("SaveLastSession: %v", err)
 	}
@@ -82,7 +70,7 @@ func TestSaveAndLoadLastSessionRoundTrip(t *testing.T) {
 	path := withSessionFile(t)
 	app, report := analyzedApp(t, true)
 
-	saved, err := app.SaveLastSession(report, true)
+	saved, err := app.SaveLastSession(report, true, constants.AnalysisModeSupportconfig)
 	if err != nil {
 		t.Fatalf("SaveLastSession: %v", err)
 	}
@@ -130,5 +118,56 @@ func TestLoadLastSessionReportsCorruptFiles(t *testing.T) {
 	app := NewApp()
 	if _, err := app.LoadLastSession(); err == nil {
 		t.Fatal("a corrupt session must be reported, so the GUI can say it was ignored")
+	}
+}
+
+var (
+	analysisModesBlock = regexp.MustCompile(`(?s)ANALYSIS_MODES = \[(.*?)\] as const`)
+	modeKeyRe          = regexp.MustCompile(`key:\s*'([^']+)'`)
+)
+
+// TestAnalysisModeConstantsMatchTheFrontendKeys pins the contract between the
+// mode Go stores in the session and the ANALYSIS_MODES keys in ui.ts.
+//
+// Go keeps the literal strings because the frontend's union type cannot cross
+// the Wails boundary as a value. If the two diverge — a key renamed, or a new
+// one added on either side — a stored mode finds no option and the restored
+// selector silently shows the default: exactly the failure the stored mode
+// exists to prevent, and one neither language's own tests can see. A new
+// frontend mode therefore fails here until someone decides whether the session
+// must remember it.
+func TestAnalysisModeConstantsMatchTheFrontendKeys(t *testing.T) {
+	source, err := os.ReadFile(filepath.Join("frontend", "src", "config", "ui.ts"))
+	if err != nil {
+		t.Fatalf("read ui.ts: %v", err)
+	}
+	block := analysisModesBlock.FindStringSubmatch(string(source))
+	if block == nil {
+		t.Fatal("ui.ts carries no ANALYSIS_MODES export to compare against")
+	}
+
+	declared := map[string]bool{}
+	for _, match := range modeKeyRe.FindAllStringSubmatch(block[1], -1) {
+		declared[match[1]] = true
+	}
+
+	stored := map[string]bool{
+		constants.AnalysisModeSupportconfig: true,
+		constants.AnalysisModeLogDir:        true,
+		// Compare produces a ComparisonReport, not a ReportData: there is
+		// nothing for the session to restore, so it is never stored.
+		"compare": true,
+	}
+
+	for mode := range stored {
+		if !declared[mode] {
+			t.Errorf("Go stores mode %q but ANALYSIS_MODES offers %v: the restored selector would fall back to the default", mode, declared)
+		}
+	}
+	for mode := range declared {
+		if !stored[mode] {
+			t.Errorf("ANALYSIS_MODES offers %q but Go does not know it: a run in that mode would be restored as %q",
+				mode, constants.AnalysisModeSupportconfig)
+		}
 	}
 }

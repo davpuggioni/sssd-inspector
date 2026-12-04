@@ -2,7 +2,7 @@
 // tests. The fixtures mirror the generated Wails models, so a test failure
 // means the UI disagrees with the Go payloads.
 import { vi } from 'vitest';
-import type { CatalogInfo, DefinitionsInventory, RuleTestResult, RuleValidationResult, ReportData } from '../api/backend';
+import type { CatalogInfo, ComparisonReport, DefinitionsInventory, RuleTestResult, RuleValidationResult, ReportData } from '../api/backend';
 
 /** Minimal ReportData with the fields the report view actually reads. */
 export function makeReport(overrides: Partial<ReportData> = {}): ReportData {
@@ -109,6 +109,21 @@ export function makeReport(overrides: Partial<ReportData> = {}): ReportData {
   return { ...base, ...overrides } as ReportData;
 }
 
+/** Minimal ComparisonReport (-compare) with one entry per group. */
+export function makeComparison(overrides: Partial<ComparisonReport> = {}): ComparisonReport {
+  const a = makeReport({ summary: { ...makeReport().summary, health_score: 60 } });
+  const b = makeReport({ summary: { ...makeReport().summary, health_score: 78 } });
+  return {
+    a,
+    b,
+    common: ['crypto||RC4 enctype present'],
+    only_in_a: ['dns||Resolver slow'],
+    only_in_b: ['crypto||Weak cipher negotiated'],
+    score_delta: 18,
+    ...overrides,
+  } as ComparisonReport;
+}
+
 export function makeInventory(overrides: Partial<DefinitionsInventory> = {}): DefinitionsInventory {
   return {
     user_root: '/home/u/.sssd-inspector',
@@ -192,16 +207,19 @@ export function mockBackend(overrides: Record<string, unknown> = {}) {
       sssd_service: 'N/A (raw log mode)',
       kernel_version: 'N/A (raw log mode)',
     })),
+    compare: vi.fn(async () => makeComparison()),
     openFileBrowser: vi.fn(async () => ''),
     openDirectoryBrowser: vi.fn(async () => ''),
     savePdf: vi.fn(async () => 'report.pdf'),
     saveTxt: vi.fn(async () => 'report.txt'),
     saveJson: vi.fn(async () => 'report.json'),
+    saveCompareJson: vi.fn(async () => 'compare_report.json'),
+    saveCompareTxt: vi.fn(async () => 'compare_report.txt'),
     saveHtml: vi.fn(async () => 'report.html'),
     saveLastSession: vi.fn(async () => '/home/u/.config/sssd-inspector/last-analysis.json'),
     // Cold start by default: a stored report would make every test start with
     // a result on screen. Tests that exercise the restore override this.
-    loadLastSession: vi.fn(async () => ({ version: 1, saved_at: '', report: { timestamp: '' } })),
+    loadLastSession: vi.fn(async () => ({ version: 1, saved_at: '', mode: 'supportconfig', report: { timestamp: '' } })),
     listDefinitions: vi.fn(async () => makeInventory()),
     validateRuleYaml: vi.fn(async () => makeValidation(true)),
     readRuleYaml: vi.fn(async () => ({ path: '/home/u/.sssd-inspector/rules.yaml', scope: 'user', exists: false, bytes: 0, content: '' })),

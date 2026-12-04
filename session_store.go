@@ -25,16 +25,22 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"sssd-inspector/constants"
 )
 
 // sessionCacheVersion is bumped whenever the shape of SessionState changes in
-// a way an older build cannot read.
+// a way an older build cannot read. Adding the analysis mode did not: an older
+// build ignores the field, and a file written without it still opens.
 const sessionCacheVersion = 1
 
-// SessionState is what the store keeps: the report plus when it was saved.
+// SessionState is what the store keeps: the report, when it was saved, and the
+// mode that produced it. Without the mode a raw-log report reopens with the
+// supportconfig input selected, which is a lie about where the data came from.
 type SessionState struct {
 	Version int        `json:"version"`
 	SavedAt string     `json:"saved_at"`
+	Mode    string     `json:"mode"`
 	Report  ReportData `json:"report"`
 }
 
@@ -111,6 +117,12 @@ func readSessionFile(path string) (SessionState, error) {
 	}
 	if state.Report.Timestamp == "" {
 		return SessionState{}, errors.New("the saved session carries no report")
+	}
+	// The mode is a preset for the selector, not part of the report: an empty
+	// value (a file written before the field existed) or one this build does
+	// not know must never cost the user a report that is perfectly readable.
+	if state.Mode != constants.AnalysisModeLogDir {
+		state.Mode = constants.AnalysisModeSupportconfig
 	}
 	return state, nil
 }
