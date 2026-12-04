@@ -99,7 +99,13 @@ wails dev
 
 3. **API changes**:
    - Add methods to `App` struct in `app.go`
-   - Regenerate the bindings: `wails generate module`
+   - Regenerate the bindings: `make bindings` (the Wails generator pinned in
+     `go.mod` — `v2.12.0` — run through the module cache, then the runtime
+     helpers' mode restored). Do not run a `wails` from another install: a
+     different generator reorders `frontend/wailsjs/go/models.ts` wholesale
+     (700+ lines carrying the same classes), so the real API change disappears
+     into churn. Commit the files as generated; never hand-edit them — that is
+     why a stale alignment is the usual cause of the first big regeneration.
    - Expose them in `frontend/src/api/backend.ts` and use them from a component
    - Update API documentation
 

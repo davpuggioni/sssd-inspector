@@ -129,6 +129,12 @@ wails build -tags cli -platform linux/amd64 -ldflags "-w -s" -clean
 wails build -platform linux/amd64 -ldflags "-w -s" -clean
 ```
 
+Changed an `App` method or a model? Regenerate the bindings with `make bindings`:
+it runs the Wails generator at the version pinned in `go.mod` (`v2.12.0`). Any
+other generator version rewrites `frontend/wailsjs/go/models.ts` wholesale —
+hundreds of lines with the same content — hiding the real change. Commit the
+generated files untouched; see `docs/development.md`.
+
 ---
 
 ## 💻 CLI Usage
