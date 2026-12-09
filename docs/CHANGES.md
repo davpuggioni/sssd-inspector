@@ -84,11 +84,12 @@
   state, so the two cannot disagree.
 * **All three renderers**: a TXT block, rows in the HTML table, and the same
   rows in the React table.
-* **Regression tests**: 12 unit cases in `samba_assessment_test.go` (divergent
-  backend, overlapping range, dual resolution, missing module, unsynced machine
-  account, `smbd` without winbind, standalone Samba stays silent, pure SSSD host
-  gets no section, no sssd.conf, `etc.txt` fallback, relevant-file list, TXT
-  rendering) plus
+* **Regression tests**: 14 unit cases in `samba_assessment_test.go` (divergent
+  backend, overlapping range, dual resolution, missing module, `idmap_sss` over
+  an SSSD domain without algorithmic mapping, `idmap_rfc2307` with no POSIX
+  attributes, unsynced machine account, `smbd` without winbind, standalone Samba
+  stays silent, pure SSSD host gets no section, no sssd.conf, `etc.txt` fallback,
+  relevant-file list, TXT rendering) plus
   the golden scenario `samba-idmap-divergent`, which pins the divergent backend
   as the only finding in a bundle whose ranges do not overlap.
 * **Not imported**: the share/mask/denial model (F2/F3) and the group

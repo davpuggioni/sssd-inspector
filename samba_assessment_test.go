@@ -329,6 +329,91 @@ func TestSambaSectionJudgesAMappingWithoutSSSDConfig(t *testing.T) {
 	}
 }
 
+// idmap_sss has no algorithm of its own: it asks an SSSD domain. When that
+// domain reads the POSIX attributes instead of hashing the SID, the delegation
+// has no mapping to rely on, and only the populated attributes keep the users
+// resolvable.
+func TestSambaSectionFlagsSSSBackendWithoutSSSDMapping(t *testing.T) {
+	conf := `[sssd]
+services = nss, pam
+domains = example.test
+
+[domain/example.test]
+id_provider = ad
+ad_domain = example.test
+krb5_realm = EXAMPLE.TEST
+ldap_id_mapping = false
+min_id = 10000
+max_id = 60000
+`
+	dir := writeSambaFixture(t, map[string]string{
+		"samba.txt": smbConf("security = ads",
+			"    idmap config EXAMPLE : backend = sss\n"+
+				"    idmap config EXAMPLE : range = 100000-199999\n"),
+		"systemd.txt":   sambaWinbindRunning,
+		"rpm.txt":       "samba-winbind-4.19.6-150600.3.1.x86_64\nsssd-winbind-idmap-2.10.0-150600.1.1.x86_64\n",
+		"nsswitch.conf": "passwd: files sss\ngroup: files sss\n",
+	})
+
+	var report ReportData
+	analyzeSamba(dir, parseSssdConfig(conf), &report)
+
+	if report.Samba == nil {
+		t.Fatal("the Samba section was not built")
+	}
+	if !report.Samba.IDMap.SSSWithoutMapping {
+		t.Errorf("sss_backend_without_mapping = false, want true")
+	}
+	if report.Samba.IDMap.Verdict != idMapUnknown {
+		t.Errorf("verdict = %q, want %q", report.Samba.IDMap.Verdict, idMapUnknown)
+	}
+	f := sambaFinding(report, "assessment:idmap:sss-backend-without-mapping")
+	if f == nil {
+		t.Fatalf("sss-backend-without-mapping did not fire: %+v", report.ConfigFindings)
+	}
+	if f.Severity != SevError {
+		t.Errorf("severity = %v, want SevError", f.Severity)
+	}
+	if !strings.Contains(f.Evidence, "smb.conf") {
+		t.Errorf("evidence must name the ranges, got %q", f.Evidence)
+	}
+}
+
+// idmap_rfc2307 reads uidNumber/gidNumber from the directory, so it is only
+// safe when someone populated them. An algorithmic SSSD domain is evidence of
+// the opposite, and nothing in the bundle shows the attributes exist.
+func TestSambaSectionFlagsRFC2307WithoutPOSIXAttributes(t *testing.T) {
+	dir := writeSambaFixture(t, map[string]string{
+		"samba.txt": smbConf("security = ads",
+			"    idmap config EXAMPLE : backend = rfc2307\n"+
+				"    idmap config EXAMPLE : range = 100000-199999\n"+
+				"    idmap config EXAMPLE : ldap_search_base = dc=example,dc=test\n"),
+		"systemd.txt":   sambaWinbindRunning,
+		"rpm.txt":       "samba-winbind-4.19.6-150600.3.1.x86_64\n",
+		"nsswitch.conf": "passwd: files sss\ngroup: files sss\n",
+	})
+
+	var report ReportData
+	analyzeSamba(dir, parseSssdConfig(sambaSSSDConf), &report)
+
+	if report.Samba == nil {
+		t.Fatal("the Samba section was not built")
+	}
+	if !report.Samba.IDMap.RFC2307WithoutAttrs {
+		t.Errorf("rfc2307_without_attrs = false, want true")
+	}
+	if report.Samba.IDMap.Verdict != idMapUnknown {
+		t.Errorf("verdict = %q, want %q", report.Samba.IDMap.Verdict, idMapUnknown)
+	}
+	f := sambaFinding(report, "assessment:idmap:rfc2307-without-attrs")
+	if f == nil {
+		t.Fatalf("rfc2307-without-attrs did not fire: %+v", report.ConfigFindings)
+	}
+	if f.Severity != SevError {
+		t.Errorf("severity = %v, want SevError", f.Severity)
+	}
+}
+
 func TestSambaSectionReadsSMBConfFromEtcTxt(t *testing.T) {
 	dir := writeSambaFixture(t, map[string]string{
 		"etc.txt": smbConf("security = ads",
