@@ -2,7 +2,11 @@ name: CI
 
 on:
   push:
-    branches: ["main", "development", "new1", "fix-pii", "logdir"]
+    # Every branch, not a fixed list: a branch that is not in the list (the work
+    # in progress does not have to be) got no result at all, and "CI is green"
+    # was a claim about a job that never ran. A pull request runs the same job
+    # once more; that cost is smaller than a silent push.
+    branches: ["**"]
   pull_request:
 
 jobs:

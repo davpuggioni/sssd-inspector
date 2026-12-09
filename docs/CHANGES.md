@@ -7,6 +7,9 @@
   Samba rows shipped unchecked. The job now installs a Chrome for Testing build
   (`browser-actions/setup-chrome`) after the frontend build and runs the same
   target, so a scene that fails blocks the pull request.
+* **A push to any branch runs the job.** The trigger listed five branches, and
+  the branch this work lives on was not one of them: a push got no result at
+  all, and only a pull request ran the checks. The list is now `"**"`.
 * **The target now honours `CHROME_BIN`.** `make smoke-gui` overwrote the
   variable with the browser it found on `PATH`, and then told the user to set a
   variable it ignored. An existing `CHROME_BIN` wins; the `command -v` search is
