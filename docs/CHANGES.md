@@ -135,6 +135,13 @@
   from the DNS domain read as "no backend declared" and answered `unknown`. The
   realm's domain part is tried first, then the workgroup, then the `*` default.
   Pinned by `TestSambaSectionFindsTheIdmapBlockByRealm`.
+* **The domain name is the implicit `ad_domain`.** The realm match looked at
+  explicit `krb5_realm` and `ad_domain` only, so `[domain/example.test]` with
+  nothing but `id_provider = ad` matched no realm and the ID verdict fell to
+  `unknown`. With `ad_domain` absent, the section name answers: the AD provider
+  takes it as the domain. An explicit `ad_domain` still wins over the label, so a
+  section renamed for convenience is not judged against the wrong realm. Pinned
+  by `TestSambaSectionUsesTheImplicitAdDomain`.
 * **Winbind checks**: `assessment:winbind:dual-resolution` (`sss` and `winbind`
   on one nsswitch database, or `pam_sss` and `pam_winbind` in one stack),
   `assessment:winbind:smbd-without-winbind` (an AD member whose `smbd` has no

@@ -447,6 +447,38 @@ func TestSambaSectionDoesNotCompareAnotherRealm(t *testing.T) {
 	}
 }
 
+// The AD provider takes its domain name as ad_domain when the option is absent,
+// so "[domain/example.test]" with only id_provider = ad joins EXAMPLE.TEST. The
+// section was read as "no matching domain" and answered unknown.
+func TestSambaSectionUsesTheImplicitAdDomain(t *testing.T) {
+	conf := `[sssd]
+services = nss, pam
+domains = example.test
+
+[domain/example.test]
+id_provider = ad
+`
+	dir := writeSambaFixture(t, map[string]string{
+		"samba.txt": smbConf("security = ads",
+			"    idmap config EXAMPLE : backend = rid\n"+
+				"    idmap config EXAMPLE : range = 100000-199999\n"),
+		"systemd.txt":   sambaWinbindRunning,
+		"rpm.txt":       "samba-winbind-4.19.6-150600.3.1.x86_64\n",
+		"nsswitch.conf": "passwd: files sss\ngroup: files sss\n",
+	})
+
+	var report ReportData
+	analyzeSamba(dir, parseSssdConfig(conf), &report)
+
+	if report.Samba == nil {
+		t.Fatal("the Samba section was not built")
+	}
+	if report.Samba.IDMap.Verdict != idMapDivergent {
+		t.Errorf("verdict = %q, want %q (summary: %s)",
+			report.Samba.IDMap.Verdict, idMapDivergent, report.Samba.IDMap.Summary)
+	}
+}
+
 // Samba allocates 3000000-4000000 for "*" when smb.conf sets no range. A stock
 // member server runs that way, so an SSSD interval that reaches into the window
 // collides with winbind without a single range line to compare.

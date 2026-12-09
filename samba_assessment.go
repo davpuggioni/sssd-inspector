@@ -627,12 +627,22 @@ func sssdDomainForSamba(cfg *ParsedConfig, realm string) *SssdSection {
 
 // sssdDomainIsRealm reports whether the domain joins the realm Samba names. The
 // AD provider derives its realm from ad_domain, so a domain that sets only
-// ad_domain still owns that realm.
+// ad_domain still owns that realm; with neither option written, ad_domain
+// defaults to the domain name in the section header, and Samba's `realm` is
+// that same DNS domain, so the header answers too.
 func sssdDomainIsRealm(section *SssdSection, realm string) bool {
 	krb5Realm, _, _ := firstOption(section, "krb5_realm")
 	adDomain, _, _ := firstOption(section, "ad_domain")
-	return strings.EqualFold(strings.TrimSpace(krb5Realm), realm) ||
-		strings.EqualFold(strings.TrimSpace(adDomain), realm)
+	if strings.EqualFold(strings.TrimSpace(krb5Realm), realm) ||
+		strings.EqualFold(strings.TrimSpace(adDomain), realm) {
+		return true
+	}
+	if strings.TrimSpace(adDomain) != "" {
+		// An explicit ad_domain names the domain; the header is only a label
+		// here, and matching it would judge a realm Samba does not join.
+		return false
+	}
+	return strings.EqualFold(strings.TrimPrefix(section.Name, "domain/"), realm)
 }
 
 // sssdIDMapInterval returns the domain's uid/gid interval. SSSD defaults are
