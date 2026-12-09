@@ -447,6 +447,74 @@ func TestSambaSectionDoesNotCompareAnotherRealm(t *testing.T) {
 	}
 }
 
+// Samba allocates 3000000-4000000 for "*" when smb.conf sets no range. A stock
+// member server runs that way, so an SSSD interval that reaches into the window
+// collides with winbind without a single range line to compare.
+func TestSambaSectionFlagsASSSDIntervalOverlappingTheDefaultRange(t *testing.T) {
+	conf := `[sssd]
+services = nss, pam
+domains = example.test
+
+[domain/example.test]
+id_provider = ad
+ad_domain = example.test
+krb5_realm = EXAMPLE.TEST
+ldap_id_mapping = false
+min_id = 2000000
+max_id = 4000000
+`
+	dir := writeSambaFixture(t, map[string]string{
+		"samba.txt": smbConf("security = ads",
+			"    idmap config EXAMPLE : backend = ad\n"),
+		"systemd.txt":   sambaWinbindRunning,
+		"rpm.txt":       "samba-winbind-4.19.6-150600.3.1.x86_64\n",
+		"nsswitch.conf": "passwd: files sss\ngroup: files sss\n",
+	})
+
+	var report ReportData
+	analyzeSamba(dir, parseSssdConfig(conf), &report)
+
+	if report.Samba == nil {
+		t.Fatal("the Samba section was not built")
+	}
+	if report.Samba.IDMap.Verdict != idMapRangeOverlap {
+		t.Errorf("verdict = %q, want %q (summary: %s)",
+			report.Samba.IDMap.Verdict, idMapRangeOverlap, report.Samba.IDMap.Summary)
+	}
+	f := sambaFinding(report, "assessment:idmap:range-overlap")
+	if f == nil {
+		t.Fatalf("the default "+"*"+" range did not overlap: %+v", report.ConfigFindings)
+	}
+	if !strings.Contains(f.Evidence, "3000000-4000000") {
+		t.Errorf("evidence must name the default interval, got %q", f.Evidence)
+	}
+}
+
+// A range written in smb.conf replaces the default one: the section must not
+// compare the host with both.
+func TestSambaSectionKeepsAnExplicitDefaultRange(t *testing.T) {
+	dir := writeSambaFixture(t, map[string]string{
+		"samba.txt": smbConf("security = ads",
+			"    idmap config * : backend = tdb\n"+
+				"    idmap config * : range = 3000-7999\n"),
+		"systemd.txt":   sambaWinbindRunning,
+		"rpm.txt":       "samba-winbind-4.19.6-150600.3.1.x86_64\n",
+		"nsswitch.conf": "passwd: files sss\ngroup: files sss\n",
+	})
+
+	var report ReportData
+	analyzeSamba(dir, parseSssdConfig(sambaSSSDConf), &report)
+
+	if report.Samba == nil {
+		t.Fatal("the Samba section was not built")
+	}
+	for _, r := range report.Samba.IDMap.Ranges {
+		if r.Minimum == sambaDefaultRangeMin {
+			t.Errorf("the default range was added next to the declared one: %+v", r)
+		}
+	}
+}
+
 func TestSambaSectionReadsSMBConfFromEtcTxt(t *testing.T) {
 	dir := writeSambaFixture(t, map[string]string{
 		"etc.txt": smbConf("security = ads",

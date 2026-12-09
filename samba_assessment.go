@@ -29,6 +29,15 @@ const sambaConfPath = "/etc/samba/smb.conf"
 // sssdConfSource is the provenance label of a range that comes from sssd.conf.
 const sssdConfSource = "sssd.conf"
 
+// Samba's default interval for the "*" block, used when smb.conf sets no range
+// for it: the documented default of idmap_tdb and the state of a stock member
+// server. Comparing it keeps an SSSD interval that reaches into the window from
+// colliding with winbind unnoticed.
+const (
+	sambaDefaultRangeMin = 3000000
+	sambaDefaultRangeMax = 4000000
+)
+
 // Winbind service states, read from systemd.txt.
 const (
 	winbindRunning      = "running"
@@ -506,6 +515,17 @@ func sambaIDMapRanges(options map[string]string) []IDMapRange {
 			continue
 		}
 		out = append(out, IDMapRange{Source: sambaConfPath, Domain: domain, Minimum: minimum, Maximum: maximum})
+	}
+	// The "*" block allocates from 3000000-4000000 when smb.conf declares no
+	// range for it, and idmap_tdb is its default backend.
+	if _, declared := options[sambaIDMapKey("*", "range")]; !declared {
+		switch strings.ToLower(strings.TrimSpace(options[sambaIDMapKey("*", "backend")])) {
+		case "", "tdb":
+			out = append(out, IDMapRange{
+				Source: sambaConfPath, Domain: "*",
+				Minimum: sambaDefaultRangeMin, Maximum: sambaDefaultRangeMax,
+			})
+		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Domain < out[j].Domain })
 	return out

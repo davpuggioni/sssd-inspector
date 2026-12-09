@@ -70,6 +70,11 @@
   (`sssd-winbind-idmap` absent while the backend is `sss`),
   `assessment:idmap:sss-backend-without-mapping` and
   `assessment:idmap:rfc2307-without-attrs`.
+* **The `*` block is compared at its default interval too.** Samba allocates
+  3000000-4000000 for `idmap config *` when smb.conf sets no range, which is the
+  state of a stock member server. The section now adds that interval, so an SSSD
+  `max_id` that reaches into the window is reported as an overlap instead of
+  passing unseen. An explicit range replaces the default.
 * **Winbind checks**: `assessment:winbind:dual-resolution` (`sss` and `winbind`
   on one nsswitch database, or `pam_sss` and `pam_winbind` in one stack),
   `assessment:winbind:smbd-without-winbind` (an AD member whose `smbd` has no
