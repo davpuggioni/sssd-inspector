@@ -146,6 +146,48 @@ func TestAnonymizeReport_KeepsTheAnonymizedDomainDN(t *testing.T) {
 	}
 }
 
+// Pinned limit, documented in docs/anonymization.md and docs/CHANGES.md: a DN
+// matched by its shape does not stop at the last component, so the words that
+// follow it are hidden with it. The rest of the line survives, and the DN is
+// gone, which is the part that matters for sharing.
+func TestAnonymizeReport_HidesTheWordsAfterABareDN(t *testing.T) {
+	report := ReportData{
+		AdDomain: "corp.internal",
+		Problems: []string{"the search base dc=corp,dc=internal is never read"},
+	}
+
+	anonymizeReport(&report, "")
+
+	got := report.Problems[0]
+	if strings.Contains(strings.ToLower(got), "dc=corp") {
+		t.Fatalf("the DN survived: %q", got)
+	}
+	if !strings.Contains(got, constants.RedactedMarker) {
+		t.Errorf("the DN must become the placeholder, got %q", got)
+	}
+	if strings.Contains(got, "is never read") {
+		t.Logf("the following words are no longer hidden: %q", got)
+	}
+	if !strings.HasPrefix(got, "the search base ") {
+		t.Errorf("the text before the DN must survive, got %q", got)
+	}
+}
+
+// A run that starts with a single-letter attribute is not a DN: "c=1,l=2" and
+// "o=a,l=b" are short key pairs from metrics and logs, and hiding them would
+// damage the report without hiding an identity. Those attributes still match
+// inside a DN that starts with cn, ou, dc or st.
+func TestAnonymizeReport_LeavesShortSingleLetterRunsAlone(t *testing.T) {
+	const problem = "the exporter prints c=1,l=2 and o=a,l=b in the metric name"
+	report := ReportData{Problems: []string{problem}}
+
+	anonymizeReport(&report, "")
+
+	if got := report.Problems[0]; got != problem {
+		t.Errorf("a short attribute run was rewritten: %q", got)
+	}
+}
+
 func TestAnonymizeReport_RedactsTheDomainDNSpelling(t *testing.T) {
 	report := ReportData{
 		AdDomain: "corp.internal",

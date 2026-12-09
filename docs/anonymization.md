@@ -72,6 +72,10 @@ Anonymizing an already anonymized report changes nothing.
 - **A DN followed by prose takes the prose with it.** The DN is matched by its
   shape, so `dc=corp,dc=internal is never read` loses the words after the DN
   too. The DN is gone, and some finding text is shorter than it was.
+- **A DN is recognised only when it starts with `cn`, `ou`, `dc` or `st`.** A
+  run that starts with a single-letter attribute (`o=Org,l=City`) is left
+  visible, because short pairs such as `c=1,l=2` are also ordinary text. The
+  other attributes still match inside a DN that starts structurally.
 
 An anonymized report cannot be restored. The masking is deterministic: one
 value always becomes the same placeholder.

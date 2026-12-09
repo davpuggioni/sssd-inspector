@@ -591,9 +591,15 @@ func sssdValueEnd(s string, i int, password bool) int {
 	return i + end
 }
 
-// dnAttribute is the attribute names a component of a DN can carry. A run needs
-// two of them, so plain words and a single "attr=value" never match.
-const dnAttribute = `(?:cn|ou|dc|o|l|st|c|uid)`
+// dnStructuralAttr is the attribute a DN starts with when it reaches the report
+// without its option name: cn, ou, dc or st. The other attributes (o, l, c, uid)
+// still match inside a DN that starts structurally; a run that starts with a
+// single-letter one is left alone, because "c=1,l=2" and similar short pairs
+// are also ordinary text, not an identity.
+const dnStructuralAttr = `(?:cn|ou|dc|st)`
+
+// dnAnyAttr is every attribute a later component of a DN can carry.
+const dnAnyAttr = `(?:cn|ou|dc|st|o|l|c|uid)`
 
 // distinguishedNamePattern matches a distinguished name: two or more components
 // of an attribute name and a value. The spaces around "=" are part of the
@@ -601,8 +607,8 @@ const dnAttribute = `(?:cn|ou|dc|o|l|st|c|uid)`
 // O = Organization". A value can hold a space ("OU=Domain Controllers"), so an
 // unquoted DN followed by prose takes that prose with it; the DN still goes,
 // which is the part that matters.
-var distinguishedNamePattern = regexp.MustCompile(`(?i)\b` + dnAttribute +
-	`\s*=\s*[^,;()"'=\n]+(?:\s*,\s*` + dnAttribute + `\s*=\s*[^,;()"'=\n]+)+`)
+var distinguishedNamePattern = regexp.MustCompile(`(?i)\b` + dnStructuralAttr +
+	`\s*=\s*[^,;()"'=\n]+(?:\s*,\s*` + dnAnyAttr + `\s*=\s*[^,;()"'=\n]+)+`)
 
 // redactDistinguishedNames hides a DN that reaches the report without its option
 // name — the subject of a certificate, the filter ldap_access_filter carries, a

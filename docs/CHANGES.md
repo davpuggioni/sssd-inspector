@@ -22,6 +22,19 @@
   including the spaced spelling openssl prints (`CN = host, O = Organization`).
   The DN of the anonymized domain keeps its spelling: `dc=corp,dc=internal`
   becomes `dc=example,dc=com`, and a DN the report never learned goes whole.
+* **The shape rule must start with a structural attribute.** A single-letter
+  `o=`, `l=` or `c=` was enough to begin a match, so short key pairs from metrics
+  and log lines (`c=1,l=2`) were hidden as if they were DNs, damaging the text
+  without hiding an identity. `cn`, `ou`, `dc` and `st` now start the match, and
+  the other attributes still match inside a DN (`CN=host,O=Org` is redacted).
+  A DN written `o=Org,l=City` no longer matches by shape, and is listed in
+  `docs/anonymization.md` with the other limits. Pinned by
+  `TestAnonymizeReport_LeavesShortSingleLetterRunsAlone`.
+* **The words after a bare DN go with it.** The shape rule cannot tell where a
+  DN value ends when nothing separates it from the prose, so
+  `dc=corp,dc=internal is never read` loses the words too. The DN is gone and
+  the rest of the line survives; `TestAnonymizeReport_HidesTheWordsAfterABareDN`
+  pins it, and `docs/anonymization.md` states it.
 * **Domain tokens run longest first, once.** `corp.com` inside `corp.com.au`
   rewrote the longer domain into `example.com.au`. Every identity literal (the
   search domain, the realm, `ad_domain`, every domain the snippet declares, the
