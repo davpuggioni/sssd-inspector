@@ -634,21 +634,24 @@ const redactedUserMarker = "[REDACTED_USER]"
 
 // logUserNamePatterns match an account that a log line marks as one, with the
 // account in the first submatch:
-//   - "failed for user bob" — pam_sss and Samba write a denial as a failure
-//     verb followed by the account;
-//   - "Input name: alice" — the NSS responder names the request;
-//   - "sAMAccountName=alice" — the LDAP filter, and the entry it returned;
-//   - "user=alice" and "user [alice]" — SSSD's own lines.
+//   - "failed for user bob", "denied for user [alice]" — the denial lines;
+//   - "Input name: alice" (the NSS responder) and "sAMAccountName=alice" (the
+//     LDAP filter);
+//   - "user=alice" — SSSD's own lines — and "user [alice]", which Samba writes
+//     in "Authentication for user [alice] ... FAILED".
+//
+// The group takes the brackets with the name, so the placeholder replaces the
+// pair and the text keeps one pair of brackets, not two.
 //
 // A bare name with no label and no domain is left alone. "For user
 // authentication", "for user overrides" and "for user and group" are ordinary
 // prose in the report's own text, so a rule that guessed would rewrite the text
 // without hiding an identity. docs/anonymization.md lists that limit.
 var logUserNamePatterns = []*regexp.Regexp{
-	regexp.MustCompile(`(?i)\b(?:failed|denied|invalid|unknown|expired|locked)\s+for user\s+\[?([A-Za-z0-9][A-Za-z0-9._@\\-]*)`),
-	regexp.MustCompile(`(?i)\binput name:\s*\[?([A-Za-z0-9][A-Za-z0-9._@\\-]*)`),
-	regexp.MustCompile(`(?i)\bsamaccountname\s*[=:]\s*\[?([A-Za-z0-9][A-Za-z0-9._@\\-]*)`),
-	regexp.MustCompile(`(?i)\buser\s*(?:=\s*\[?|\[\s*)([A-Za-z0-9][A-Za-z0-9._@\\-]*)`),
+	regexp.MustCompile(`(?i)\b(?:failed|denied)\s+for user\s+(\[?[A-Za-z0-9][A-Za-z0-9._@\\-]*\]?)`),
+	regexp.MustCompile(`(?i)\b(?:input name|samaccountname)\s*[=:]\s*(\[?[A-Za-z0-9][A-Za-z0-9._@\\-]*\]?)`),
+	regexp.MustCompile(`(?i)\buser\s*=\s*(\[?[A-Za-z0-9][A-Za-z0-9._@\\-]*\]?)`),
+	regexp.MustCompile(`(?i)\buser\s+(\[[A-Za-z0-9][A-Za-z0-9._@\\-]*\])`),
 }
 
 // qualifiedUserNamePattern matches a name that carries its domain in front of
@@ -683,7 +686,7 @@ func replaceUserName(pattern *regexp.Regexp, s string, group int) string {
 		if loc == nil || loc[start] < 0 {
 			return match
 		}
-		name := match[loc[start]:loc[end]]
+		name := strings.Trim(match[loc[start]:loc[end]], "[]")
 		if strings.HasPrefix(strings.ToUpper(name), "REDACTED") {
 			return match
 		}

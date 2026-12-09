@@ -270,7 +270,8 @@ func TestAnonymizeReport_HidesTheNamesInLogExcerpts(t *testing.T) {
 				"(2026-03-03 09:12:02): [sssd[pam]] PAM_AUTHINFO_UNAVAIL: user corp.internal\\alice denied",
 				"(2026-03-03 09:12:03): [sssd[nss]] Input name: carol",
 				"(2026-03-03 09:12:04): [sssd[be]] sAMAccountName=dave entry missing",
-				"(2026-03-03 09:12:05): [sssd[nss]] user [erin] not found",
+				"(2026-03-03 09:12:05): [sssd[pam]] access denied for user [erin]",
+				"(2026-03-03 09:12:06): [sssd[be]] Authentication for user [frank] FAILED",
 			},
 		}},
 	}
@@ -278,13 +279,21 @@ func TestAnonymizeReport_HidesTheNamesInLogExcerpts(t *testing.T) {
 	anonymizeReport(&report, "")
 
 	joined := strings.Join(report.SSSDLogErrors[0].Examples, "\n")
-	for _, name := range []string{"alice", "bob", "carol", "dave", "erin"} {
+	for _, name := range []string{"alice", "bob", "carol", "dave", "erin", "frank"} {
 		if strings.Contains(strings.ToLower(joined), name) {
 			t.Errorf("the excerpt still names %q:\n%s", name, joined)
 		}
 	}
-	if got := strings.Count(joined, "[REDACTED_USER]"); got != 5 {
-		t.Errorf("want five redacted accounts, got %d:\n%s", got, joined)
+	if got := strings.Count(joined, "[REDACTED_USER]"); got != 6 {
+		t.Errorf("want six redacted accounts, got %d:\n%s", got, joined)
+	}
+	// A bracketed name keeps one pair of brackets: the placeholder replaced
+	// the pair, it did not sit inside it.
+	if strings.Contains(joined, "[[REDACTED_USER]]") {
+		t.Errorf("the brackets were doubled:\n%s", joined)
+	}
+	if !strings.Contains(joined, "denied for user [REDACTED_USER]") {
+		t.Errorf("a bracketed name must keep its brackets:\n%s", joined)
 	}
 	// A qualified name keeps the domain it logs in to, which is a placeholder by
 	// the time the name is replaced: the name is the identity here.
@@ -364,7 +373,7 @@ func TestAnonymizingTwiceChangesNothing(t *testing.T) {
 		Problems: []string{"TLS subject CN=host,OU=Workstations,O=Organization on dc01.corp.internal"},
 		SSSDLogErrors: []SSSDLogError{{
 			Description: "authentication failed",
-			Examples:    []string{"pam_sss authentication failed for user bob", "user [alice] not found"},
+			Examples:    []string{"pam_sss authentication failed for user bob", "user=alice not found"},
 		}},
 	}
 

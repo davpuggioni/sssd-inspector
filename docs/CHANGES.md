@@ -59,15 +59,16 @@
 * **User names in log excerpts are masked.** The page named this as a limit: a
   PAM denial line quotes the account, and the excerpt is the part of the report
   an engineer pastes into a ticket. `redactUserNames` hides the name after a
-  failure verb (`failed for user bob`), after a label (`user=alice`,
-  `user [alice]`, `Input name:`, `sAMAccountName=`) and in the qualified form
-  (`EXAMPLE\alice`, with the domain left as its placeholder). The part before
-  the backslash must look like a domain (a NetBIOS name in capitals, or a dotted
-  realm), so `logs\report.txt` and `\\server\share` keep their name. A bare name
-  with no label stays visible, and the page says why: the same shape is the
-  report's own prose ("for user authentication"). Pinned by
-  `TestAnonymizeReport_HidesTheNamesInLogExcerpts` and
-  `TestAnonymizeReport_LeavesABareUserNameAlone`.
+  failure verb (`failed for user bob`, `denied for user [alice]`), after a label
+  (`user=alice`, `user [alice]`, `Input name:`, `sAMAccountName=`) and in the
+  qualified form (`EXAMPLE\alice`, with the domain left as its placeholder). A
+  bracketed name keeps one pair of brackets: the placeholder replaces the pair
+  instead of sitting inside it. The part before the backslash must look like a
+  domain (a NetBIOS name in capitals, or a dotted realm), so `logs\report.txt`
+  and `\\server\share` keep their name. A bare name with no label stays visible,
+  and the page says why: the same shape is the report's own prose ("for user
+  authentication"). Pinned by `TestAnonymizeReport_HidesTheNamesInLogExcerpts`
+  and `TestAnonymizeReport_LeavesABareUserNameAlone`.
 * **The simple access provider's user lists are identity values.**
   `simple_allow_users = alice, bob` stayed in the snippet because only
   `ldap_*` keys were redacted. It now becomes `[REDACTED]`, and
