@@ -23,7 +23,8 @@ export const UI = {
     COMPARE_B: 'Select or paste path to the second supportconfig...',
   },
   TOOLTIPS: {
-    ANONYMIZE: 'Redacts IP Addresses and Domain Names from the report',
+    ANONYMIZE:
+      'Redacts addresses, host names, accounts, domains, DNs and sssd.conf identity values from the report; the bind password is always hidden',
   },
 } as const;
 

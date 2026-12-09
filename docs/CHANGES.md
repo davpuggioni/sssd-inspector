@@ -1,5 +1,46 @@
 # Implementation Summary
 
+## 2026-12-09 — Anonymization hides the identities sssd.conf names
+
+* **The bind password left the host.** `sssd_config_snippet` carried
+  `ldap_default_authtok` in clear text whenever the report was shared without
+  `-anonymize`. The value is now `***` at the moment the snippet is stored
+  (`maskSSSDSecrets`), the same form the config findings already printed; the
+  option name and `ldap_default_authtok_type` stay.
+* **Identity values of sssd.conf options are redacted.**
+  `ldap_default_bind_dn`, every `ldap_*_search_base`, `ldap_sasl_authid` and
+  `ldap_default_authtok` name a person or an organization, and they share no
+  label with the AD domain, so the domain tokens never reached them: the bind
+  account and the organization stayed in the snippet and in every finding that
+  quotes the line. `redactSSSDIdentityValues` replaces the value with
+  `[REDACTED]` and keeps the option name, a second assignment on the same line
+  and whatever follows a `;`.
+* **A DN without an option name is redacted by its shape.** A certificate
+  subject (`CN=host,OU=Workstations,O=Organization`) and the filter
+  `ldap_access_filter` carries reached the report with no key in front of them.
+  Two or more `attr=value` components with a name LDAP uses become `[REDACTED]`,
+  including the spaced spelling openssl prints (`CN = host, O = Organization`).
+  The DN of the anonymized domain keeps its spelling: `dc=corp,dc=internal`
+  becomes `dc=example,dc=com`, and a DN the report never learned goes whole.
+* **Domain tokens run longest first, once.** `corp.com` inside `corp.com.au`
+  rewrote the longer domain into `example.com.au`. Every identity literal (the
+  search domain, the realm, `ad_domain`, every domain the snippet declares, the
+  shared parent of the AD domain and the `dc=` spelling of each) is now one list
+  sorted by length, so one pass is final. Only a dotted value becomes a token:
+  a single label such as the realm `EXAMPLE` is also an ordinary word, and it
+  used to be replaced everywhere. Pinned by
+  `TestAnonymizingTwiceChangesNothing` and
+  `TestAnonymizeReport_DoesNotRedactASingleLabelRealm`.
+* **What stays is the reference list**: option names and their non-identity
+  values, group names, paths, counts, severity, timestamps and the text of the
+  findings (the table matches `docs/anonymization.md` in RealmAudit).
+* **The GUI tooltip now says what it does**: "Redacts IP Addresses and Domain
+  Names" was less than the toggle actually removes.
+* **Tests** (`anonymization_identity_test.go`): the password hidden in the
+  snippet without `-anonymize`, the three identity options, a certificate
+  subject, the domain's own DN kept, the spaced DN spelling, the prefix bug, and
+  idempotence.
+
 ## 2026-12-09 — Samba and winbind join the analysis, and the ID gap is checked
 
 * **`samba.txt` was filtered out.** It joins `constants.RelevantFiles()` and the

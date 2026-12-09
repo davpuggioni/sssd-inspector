@@ -49,7 +49,7 @@ The license note is also printed at the bottom of every generated report.
   - **OAuth2/OIDC** — Identity Provider configuration validation
   - **And many more** — Sudo, SSH, InfoPipe, PAC, proxy providers
 - **Knowledge Base Integration** — 16 bundled JSON articles (TIDs) correlated with log evidence for precise troubleshooting
-- **PII Anonymization** — Built-in redaction of IPv4/IPv6, MAC, email, domain/realm, hostname (FQDN, short and syslog forms) for safe report sharing; opt-in via `-anonymize` (CLI) or the GUI checkbox; provenance fields (`source_key`/`source_path`) are redacted while keeping the actionable `domain/` section structure
+- **PII Anonymization** — Built-in redaction of IPv4/IPv6, MAC, email, domain/realm (including the `dc=` spelling), hostname (FQDN, short and syslog forms), sssd.conf identity values (bind DN, search bases, SASL principal) and distinguished names for safe report sharing; opt-in via `-anonymize` (CLI) or the GUI checkbox; provenance fields (`source_key`/`source_path`) are redacted while keeping the actionable `domain/` section structure. The bind password (`ldap_default_authtok`) is hidden as `***` even without the toggle
 
 ### Raw SSSD Log Mode (`-logdir`)
 - **Available in the CLI and the GUI** — `-logdir <path>` on the terminal, or the **SSSD logs** entry of the GUI's analysis mode selector (the same analysis, the same path resolution and the same error messages)

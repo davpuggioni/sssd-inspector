@@ -174,7 +174,10 @@ func analyzeData(ctx context.Context, dirPath string, anonymize bool, progressFu
 	var cfg *ParsedConfig
 	if sssdConfContent != "" {
 		report.SssdConfigFound = true
-		report.SSSDConfigSnippet = sssdConfContent
+		// A bind password is a secret, not personal data: it must not leave the
+		// host in a report that is shared as-is, so it is hidden even when the
+		// caller did not ask to anonymize.
+		report.SSSDConfigSnippet = maskSSSDSecrets(sssdConfContent)
 		// Phase A: real INI parser + typed AD option validator (replaces the fragile
 		// substring-based legacy scanning in analyzeSSSDConfig.
 		cfg = parseSssdConfig(sssdConfContent)
@@ -348,8 +351,6 @@ type redactToken struct {
 // constants.RawLogModeNA inside the report would corrupt every field that
 // carries it (and the graph would label nodes "redacted-host" without having
 // redacted anything).
-// isRedactableToken reports whether a value carries real identifying data
-// worth replacing, as opposed to a placeholder the report already contains.
 func isRedactableToken(v string) bool {
 	switch v {
 	case "", "None", "Not configured", "Unknown", constants.RawLogModeNA:
@@ -445,10 +446,29 @@ func sssdDomainRedactions(domains []string) []domainRedaction {
 		seen[value] = true
 		out = append(out, domainRedaction{value, replacement})
 	}
+	// The LDAP spelling of the same domain ("dc=corp,dc=internal") is how a
+	// search base and a log line write it, and it is longer than the dotted
+	// form, so it is added first and the sort below keeps it there.
+	addDN := func(domain string) {
+		for _, sep := range []string{", ", ","} {
+			if dn := dnForm(domain, sep); dn != "" {
+				placeholder := dnForm(constants.DomainReplacement, sep)
+				add(dn, placeholder)
+				add(strings.ToUpper(dn), strings.ToUpper(placeholder))
+			}
+		}
+	}
 	for _, domain := range domains {
+		// Only a real dotted domain becomes a token: an unknown-value marker
+		// ("N/A (raw log mode)") or a placeholder must never be rewritten.
+		if !isRedactableToken(domain) || !strings.Contains(domain, ".") {
+			continue
+		}
+		addDN(domain)
 		add(domain, constants.DomainReplacement)
 		add(strings.ToUpper(domain), strings.ToUpper(constants.DomainReplacement))
 		if parent := parentDomain(domain); parent != "" {
+			addDN(parent)
 			add(parent, constants.DomainReplacement)
 			add(strings.ToUpper(parent), strings.ToUpper(constants.DomainReplacement))
 		}
@@ -476,6 +496,127 @@ func applyRedactToken(s, value, replacement string) string {
 		return s
 	}
 	return re.ReplaceAllString(s, replacement)
+}
+
+// dnForm rewrites a dotted domain into its LDAP distinguished-name spelling
+// ("corp.internal" -> "dc=corp,dc=internal"). sssd.conf's ldap_search_base and
+// the log lines spell the domain that way, so masking only the dotted form
+// leaves the customer domain in the config snippet and in the evidence.
+func dnForm(domain, sep string) string {
+	labels := strings.Split(domain, ".")
+	if len(labels) < 2 {
+		return ""
+	}
+	parts := make([]string, 0, len(labels))
+	for _, label := range labels {
+		if label == "" {
+			return ""
+		}
+		parts = append(parts, "dc="+label)
+	}
+	return strings.Join(parts, sep)
+}
+
+// sssdCredentialValue matches the bind password line of sssd.conf.
+var sssdCredentialValue = regexp.MustCompile(`(?im)^(\s*ldap_default_authtok\s*=\s*).*$`)
+
+// maskSSSDSecrets hides the values that are credentials even in a report nobody
+// asked to anonymize. The config findings already print the bind password as
+// "***"; the snippet now agrees with them.
+func maskSSSDSecrets(s string) string {
+	return sssdCredentialValue.ReplaceAllString(s, "${1}***")
+}
+
+// sssdIdentityKey matches an sssd.conf assignment whose value is an identity or
+// a credential rather than a setting: every DN (ldap_default_bind_dn, and the
+// pwdlockout DN that lives under the search base), every search base
+// (ldap_search_base and the per-map ones), the SASL principal, and the bind
+// password. Those values are not the AD domain and usually share no label with
+// it, so the domain tokens never reach them, and the snippet would keep the
+// bind account and the organization. ldap_default_authtok_type stays (an enum)
+// and so does ldap_user_name (an attribute mapping, not an identity).
+var sssdIdentityKey = regexp.MustCompile(`(?i)\bldap_(?:[a-z0-9]+_)*(?:dn|search_base|sasl_authid|default_authtok)\s*=\s*`)
+
+// sssdNextKey finds the assignment that follows a value on the same line. The
+// pattern is case-sensitive and needs an underscore in the name: a DN value can
+// hold a space and an RDN ("ou=Domain Controllers, dc=corp"), which is not
+// another option, while every sssd option that follows one of the redacted ones
+// is lowercase and underscored.
+var sssdNextKey = regexp.MustCompile(`\s+[a-z][a-z0-9]*_[a-z0-9_]*\s*=`)
+
+// redactSSSDIdentityValues replaces the value of each of those options and
+// keeps everything else: the option name, a second assignment on the same line,
+// and whatever follows a ";" separator. The option name is what makes the
+// report readable, and the value is the only part that identifies anyone.
+func redactSSSDIdentityValues(s string) string {
+	matches := sssdIdentityKey.FindAllStringIndex(s, -1)
+	if len(matches) == 0 {
+		return s
+	}
+	var b strings.Builder
+	last := 0
+	for _, match := range matches {
+		if match[0] < last {
+			continue
+		}
+		password := strings.Contains(strings.ToLower(s[match[0]:match[1]]), "default_authtok")
+		end := sssdValueEnd(s, match[1], password)
+		b.WriteString(s[last:match[1]])
+		b.WriteString(constants.RedactedMarker)
+		last = end
+	}
+	b.WriteString(s[last:])
+	return b.String()
+}
+
+// sssdValueEnd returns where the value starting at i ends: with the line, at a
+// ";" separator, or before the next assignment on the same line, whichever
+// comes first. The authtok is a password that may contain any character, so it
+// always takes the rest of the line.
+func sssdValueEnd(s string, i int, password bool) int {
+	rest := s[i:]
+	if nl := strings.IndexByte(rest, '\n'); nl >= 0 {
+		rest = rest[:nl]
+	}
+	if password {
+		return i + len(rest)
+	}
+	end := len(rest)
+	if next := sssdNextKey.FindStringIndex(rest); next != nil {
+		end = next[0]
+	}
+	if sep := strings.IndexByte(rest[:end], ';'); sep >= 0 {
+		end = sep
+	}
+	return i + end
+}
+
+// dnAttribute is the attribute names a component of a DN can carry. A run needs
+// two of them, so plain words and a single "attr=value" never match.
+const dnAttribute = `(?:cn|ou|dc|o|l|st|c|uid)`
+
+// distinguishedNamePattern matches a distinguished name: two or more components
+// of an attribute name and a value. The spaces around "=" are part of the
+// match, because openssl's default subject spelling prints them: "CN = host,
+// O = Organization". A value can hold a space ("OU=Domain Controllers"), so an
+// unquoted DN followed by prose takes that prose with it; the DN still goes,
+// which is the part that matters.
+var distinguishedNamePattern = regexp.MustCompile(`(?i)\b` + dnAttribute +
+	`\s*=\s*[^,;()"'=\n]+(?:\s*,\s*` + dnAttribute + `\s*=\s*[^,;()"'=\n]+)+`)
+
+// redactDistinguishedNames hides a DN that reaches the report without its option
+// name — the subject of a certificate, the filter ldap_access_filter carries, a
+// log line — where the option-key redaction cannot see it. Only the DN of the
+// anonymized domain keeps its spelling: the domain tokens have already rewritten
+// it into the placeholder, and it names no one.
+func redactDistinguishedNames(s string) string {
+	placeholder := dnForm(constants.DomainReplacement, ",")
+	return distinguishedNamePattern.ReplaceAllStringFunc(s, func(dn string) string {
+		if strings.EqualFold(strings.ReplaceAll(dn, " ", ""), placeholder) {
+			return dn
+		}
+		return constants.RedactedMarker
+	})
 }
 
 // anonymizeReport heavily scrubs PII from the report to ensure safe sharing.
@@ -507,7 +648,24 @@ func anonymizeReport(r *ReportData, dirPath string, extraTokens ...redactToken) 
 	// the config snippet, in finding messages, in provenance keys
 	// ("domain/<name>.<key>") and in the graph entities. Collect them from the
 	// raw config BEFORE any field is masked.
-	origSSSDDomains := sssdDomainRedactions(sssdDomainsInConfig(r.SSSDConfigSnippet))
+	origSSSDDomains := sssdDomainsInConfig(r.SSSDConfigSnippet)
+
+	// One list of identity literals, longest first: a shorter domain that is a
+	// prefix of a longer one ("corp.com" inside "corp.com.au") must not rewrite
+	// the longer token before its own rule runs, or the report keeps
+	// "example.com.au". Each domain also carries its LDAP DN spelling, so a
+	// search base becomes "dc=example,dc=com" instead of staying raw.
+	domainTokens := sssdDomainRedactions(append([]string{origDomain, origAdDomain}, origSSSDDomains...))
+	// The realm follows the same rule as every other domain value: only a
+	// dotted value is an identity. A single label (a short realm name such as
+	// "EXAMPLE") is also an ordinary word, and replacing it would rewrite the
+	// text of every finding and log line that contains it.
+	if isRedactableToken(origRealm) && strings.Contains(origRealm, ".") {
+		domainTokens = append(domainTokens,
+			domainRedaction{origRealm, strings.ToUpper(constants.DomainReplacement)},
+			domainRedaction{strings.ToLower(origRealm), constants.DomainReplacement})
+		sort.SliceStable(domainTokens, func(i, j int) bool { return len(domainTokens[i].value) > len(domainTokens[j].value) })
+	}
 
 	// Hostname fallback chain: report.Hostname comes from "Hostname:" in
 	// basic-environment.txt, but minimal or GDPR-restricted supportconfigs may
@@ -585,39 +743,12 @@ func anonymizeReport(r *ReportData, dirPath string, extraTokens ...redactToken) 
 			s = applyRedactToken(s, tok.Value, tok.Replacement)
 		}
 
-		if isRedactableToken(origDomain) {
-			s = strings.ReplaceAll(s, origDomain, "example.com")
-			s = strings.ReplaceAll(s, strings.ToUpper(origDomain), "EXAMPLE.COM")
-		}
-		if isRedactableToken(origRealm) {
-			s = strings.ReplaceAll(s, origRealm, "EXAMPLE.COM")
-			s = strings.ReplaceAll(s, strings.ToLower(origRealm), "example.com")
-		}
-		// AdDomain (ad_domain from sssd.conf) and the FQDN Hostname are NOT
-		// SearchDomain/KerberosRealm, so mask them explicitly against the
-		// ORIGINAL snapshots (taken before any field was overwritten) —
-		// including their case variants (realm strings and log lines are
-		// often uppercased).
-		if isRedactableToken(origAdDomain) {
-			// Preserve the "[section].key" structure so the finding still
-			// tells the user WHERE to act ("domain section, key X"), but
-			// redact the domain name itself: "domain/example.test.foo" ->
-			// "domain/example.com.foo".
-			s = strings.ReplaceAll(s, origAdDomain, "example.com")
-			s = strings.ReplaceAll(s, strings.ToUpper(origAdDomain), "EXAMPLE.COM")
-			// The AD domain is only ONE label of the customer domain, and a log
-			// line naming one of the AD's own hosts does not contain the AD
-			// domain: "dc01.corp.example" does not contain "ad.corp.example", so
-			// the substitution above lets the customer domain through. Mask the
-			// shared parent as well — it is the part that is actually sensitive.
-			if parent := parentDomain(origAdDomain); parent != "" {
-				s = strings.ReplaceAll(s, parent, "example.com")
-				s = strings.ReplaceAll(s, strings.ToUpper(parent), "EXAMPLE.COM")
-				s = strings.ReplaceAll(s, strings.ToLower(parent), "example.com")
-			}
-		}
-		for _, redaction := range origSSSDDomains {
-			s = strings.ReplaceAll(s, redaction.value, redaction.replacement)
+		// Domain-like identities: the search domain, the realm, ad_domain, every
+		// domain the snippet declares, the shared parent of the AD domain, and
+		// the DN spelling of each. The "[section].key" structure of a SourceKey
+		// survives: "domain/corp.internal.key" -> "domain/example.com.key".
+		for _, token := range domainTokens {
+			s = strings.ReplaceAll(s, token.value, token.replacement)
 		}
 		if isRedactableToken(origHostname) {
 			s = strings.ReplaceAll(s, origHostname, "redacted-host")
@@ -647,6 +778,13 @@ func anonymizeReport(r *ReportData, dirPath string, extraTokens ...redactToken) 
 				s = "Linux redacted-host " + strings.Join(parts[2:], " ")
 			}
 		}
+		// Last, because it replaces a whole value rather than a token: an
+		// identity the rules above rewrote inside it is gone with it.
+		s = redactSSSDIdentityValues(s)
+		// A DN without an option name is only recognisable by its shape, so it
+		// runs on what the rules above left: a redacted option value is already
+		// [REDACTED], and a domain DN has become its placeholder.
+		s = redactDistinguishedNames(s)
 		return s
 	}
 
@@ -680,6 +818,28 @@ func anonymizeReport(r *ReportData, dirPath string, extraTokens ...redactToken) 
 		// redacted.
 		r.ConfigFindings[i].SourceKey = maskString(r.ConfigFindings[i].SourceKey)
 		r.ConfigFindings[i].SourcePath = maskString(r.ConfigFindings[i].SourcePath)
+	}
+
+	// The Samba/winbind section names the realm, the workgroup and the idmap
+	// domains. They are identities like the rest, so they are scrubbed with the
+	// same masker before the top-level fields below are overwritten.
+	if r.Samba != nil {
+		r.Samba.Realm = maskString(r.Samba.Realm)
+		r.Samba.Workgroup = maskString(r.Samba.Workgroup)
+		r.Samba.Summary = maskString(r.Samba.Summary)
+		r.Samba.IDMap.Summary = maskString(r.Samba.IDMap.Summary)
+		for i := range r.Samba.IDMap.Ranges {
+			r.Samba.IDMap.Ranges[i].Domain = maskString(r.Samba.IDMap.Ranges[i].Domain)
+		}
+		for i := range r.Samba.IDMap.Overlaps {
+			r.Samba.IDMap.Overlaps[i] = maskString(r.Samba.IDMap.Overlaps[i])
+		}
+		for i := range r.Samba.IDMap.SambaOverlaps {
+			r.Samba.IDMap.SambaOverlaps[i] = maskString(r.Samba.IDMap.SambaOverlaps[i])
+		}
+		for i := range r.Samba.Winbind.Evidence {
+			r.Samba.Winbind.Evidence[i] = maskString(r.Samba.Winbind.Evidence[i])
+		}
 	}
 
 	// Definition diagnostics embed local file paths (home directories, host
