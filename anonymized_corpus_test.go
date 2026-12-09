@@ -8,7 +8,8 @@
 //
 // One pass over the corpus, two properties:
 //   - none of the identity values read out of the scenario's own input survives
-//     in the serialized report;
+//     in the serialized report — the host name, the domains/realm/URI hosts and
+//     the user names the input names in `simple_allow_users` or in a log line;
 //   - the report still says something. Redaction that erases the diagnosis
 //     would pass every leak test while shipping an empty report.
 package main
@@ -27,6 +28,11 @@ var (
 	hostnameLine   = regexp.MustCompile(`(?m)^\s*Hostname:\s*(\S+)`)
 	configIdentity = regexp.MustCompile(`(?mi)^[ \t]*(?:domains|ad_domain|ldap_uri|krb5_realm)[ \t]*=[ \t]*(.+?)[ \t]*$`)
 	urlHost        = regexp.MustCompile(`^[a-z]+://([^/:]+)`)
+	// The two places a scenario names a person without a domain: the simple
+	// access provider's allow list, and the label a PAM or SSSD line puts in
+	// front of the account ("user=alice", "for user bob").
+	allowUsersLine = regexp.MustCompile(`(?mi)^[ \t]*simple_allow_users[ \t]*=[ \t]*(.+?)[ \t]*$`)
+	logUserName    = regexp.MustCompile(`(?i)\b(?:user=|for user[ \t]+\[?)([A-Za-z0-9][A-Za-z0-9._-]*)`)
 )
 
 // identityTokens returns the values that must not survive anonymization: the
@@ -36,10 +42,9 @@ var (
 // A section header or an empty `domains =` is not an identity value, and a
 // short generic word would match everywhere and prove nothing, so a bare label
 // is accepted only when it comes from the Hostname line.
-func identityTokens(t *testing.T, input string) []string {
+func identityTokens(t *testing.T, input string) (tokens []string, userTokens int) {
 	t.Helper()
 	seen := map[string]bool{}
-	var tokens []string
 	add := func(value string, allowBare bool) {
 		value = strings.TrimSpace(strings.Trim(value, `"'`))
 		if len(value) < 4 || seen[value] || strings.HasPrefix(value, "[") {
@@ -62,6 +67,18 @@ func identityTokens(t *testing.T, input string) []string {
 		}
 	}
 
+	// A user name needs no dot and may be short ("bob"), so it has its own
+	// adder: the domain rules above would drop it.
+	addUser := func(value string) bool {
+		value = strings.Trim(strings.TrimSpace(value), `"'[]`)
+		if len(value) < 3 || seen[value] || strings.ContainsAny(value, " \t") {
+			return false
+		}
+		seen[value] = true
+		tokens = append(tokens, value)
+		return true
+	}
+
 	if data, err := os.ReadFile(filepath.Join(input, "sssd.conf")); err == nil {
 		for _, m := range configIdentity.FindAllSubmatch(data, -1) {
 			value := string(m[1])
@@ -72,13 +89,41 @@ func identityTokens(t *testing.T, input string) []string {
 				add(part, false)
 			}
 		}
+		for _, m := range allowUsersLine.FindAllSubmatch(data, -1) {
+			for _, part := range strings.Split(string(m[1]), ",") {
+				if addUser(part) {
+					userTokens++
+				}
+			}
+		}
 	}
-	return tokens
+
+	// Log lines: every file in the input is scanned, because a raw log can sit
+	// in sssd.txt, messages or a file of its own.
+	entries, err := os.ReadDir(input)
+	if err != nil {
+		t.Fatalf("read the scenario input: %v", err)
+	}
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(input, entry.Name()))
+		if err != nil {
+			continue
+		}
+		for _, m := range logUserName.FindAllSubmatch(data, -1) {
+			if addUser(string(m[1])) {
+				userTokens++
+			}
+		}
+	}
+	return tokens, userTokens
 }
 
 func TestAnonymizedCorpusIsSafeAndStillUseful(t *testing.T) {
 	ids := discoverScenarios(t)
-	checked, totalTokens := 0, 0
+	checked, totalTokens, userTokens := 0, 0, 0
 	findings, problems, warnings, graphNodes := 0, 0, 0, 0
 
 	for _, id := range ids {
@@ -93,7 +138,7 @@ func TestAnonymizedCorpusIsSafeAndStillUseful(t *testing.T) {
 				t.Fatalf("marshal anonymized report: %v", err)
 			}
 			payload := strings.ToLower(string(data))
-			tokens := identityTokens(t, input)
+			tokens, users := identityTokens(t, input)
 			for _, token := range tokens {
 				if strings.Contains(payload, strings.ToLower(token)) {
 					t.Errorf("the anonymized report still contains %q, an identity value of the input", token)
@@ -104,6 +149,7 @@ func TestAnonymizedCorpusIsSafeAndStillUseful(t *testing.T) {
 			// one analysis per scenario instead of two.
 			checked++
 			totalTokens += len(tokens)
+			userTokens += users
 			findings += len(rep.ConfigFindings)
 			problems += len(rep.Problems)
 			warnings += len(rep.Warnings)
@@ -115,6 +161,10 @@ func TestAnonymizedCorpusIsSafeAndStillUseful(t *testing.T) {
 	if checked == 0 || totalTokens == 0 {
 		t.Fatalf("the leak guard inspected no identity value (checked %d scenario(s), %d token(s))", checked, totalTokens)
 	}
+	// The user-name half must see at least one account, or it guards nothing.
+	if userTokens == 0 {
+		t.Fatalf("the leak guard inspected no user name in %d scenario(s)", checked)
+	}
 	if findings == 0 || problems == 0 || warnings == 0 {
 		t.Fatalf("anonymized corpus reported findings=%d problems=%d warnings=%d: redaction is erasing the diagnosis",
 			findings, problems, warnings)
@@ -122,6 +172,6 @@ func TestAnonymizedCorpusIsSafeAndStillUseful(t *testing.T) {
 	if graphNodes == 0 {
 		t.Error("anonymized corpus produced an empty correlation graph")
 	}
-	t.Logf("checked %d scenario(s), %d identity token(s); corpus kept findings=%d problems=%d warnings=%d graph_nodes=%d",
-		checked, totalTokens, findings, problems, warnings, graphNodes)
+	t.Logf("checked %d scenario(s), %d identity token(s) (%d user names); corpus kept findings=%d problems=%d warnings=%d graph_nodes=%d",
+		checked, totalTokens, userTokens, findings, problems, warnings, graphNodes)
 }

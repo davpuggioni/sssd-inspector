@@ -78,6 +78,13 @@
   the customer domain in every excerpt. It is collected now, dotted values only,
   so `[be[ldap_id]]` stays a service name. Pinned by
   `TestHarvestPIITokens_ReadsTheDomainFromTheBackendPrefix`.
+* **The corpus guard watches user names now.** `TestAnonymizedCorpusIsSafeAnd
+  StillUseful` read host names and domains from each scenario, so a user name
+  could come back without a test noticing. It also collects the accounts in
+  `simple_allow_users` and the ones a log line marks with `user=` or `for user`,
+  and fails if one survives. Today it finds two names, both from the allow list
+  of `simple-allow-ignored`; removing the allow-list redaction makes it fail on
+  `alice` and `bob`.
 * **The simple access provider's user lists are identity values.**
   `simple_allow_users = alice, bob` stayed in the snippet because only
   `ldap_*` keys were redacted. It now becomes `[REDACTED]`, and
