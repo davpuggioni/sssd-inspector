@@ -107,7 +107,8 @@
   `analyzeServices` is gone: the header is filled from the section's structured
   state, so the two cannot disagree.
 * **All three renderers**: a TXT block, rows in the HTML table, and the same
-  rows in the React table.
+  rows in the React table. They show labels ("Domain member", "Range overlap",
+  "Not running"), not the identifiers the JSON keeps for tooling.
 * **Regression tests**: 15 unit cases in `samba_assessment_test.go` (divergent
   backend, overlapping range, dual resolution, missing module, `idmap_sss` over
   an SSSD domain without algorithmic mapping, `idmap_rfc2307` with no POSIX

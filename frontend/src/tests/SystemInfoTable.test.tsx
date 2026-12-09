@@ -31,7 +31,6 @@ describe('SystemInfoTable — Samba/winbind section', () => {
       workgroup: 'EXAMPLE',
       winbind: {
         service: 'running',
-        service_known: true,
         nss_databases: ['passwd'],
         pam_services: [],
         dual_resolution: false,
@@ -49,7 +48,16 @@ describe('SystemInfoTable — Samba/winbind section', () => {
     render(<SystemInfoTable report={report as never} />);
 
     expect(screen.getByText('Samba / Winbind Identity Stack')).toBeTruthy();
-    expect(screen.getByText('ID Map Verdict').closest('tr')?.textContent).toContain('range_overlap');
+    // The identifiers stay in the JSON; the table reads like the rest of the
+    // report ("Present", "Running"), not like the export.
+    expect(screen.getByText('smb.conf').closest('tr')?.textContent).toContain('Domain member');
+    // The header table has its own Winbind Service row; the section's one is
+    // the row that names the structured state.
+    const serviceRows = screen
+      .getAllByText('Winbind Service')
+      .map((th) => th.closest('tr')?.textContent ?? '');
+    expect(serviceRows.some((text) => text.includes('Running'))).toBeTruthy();
+    expect(screen.getByText('ID Map Verdict').closest('tr')?.textContent).toContain('Range overlap');
     expect(screen.getByText('ID Ranges').closest('tr')?.textContent).toContain('15000-30000');
   });
 

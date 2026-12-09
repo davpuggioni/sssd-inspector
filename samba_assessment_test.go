@@ -573,4 +573,33 @@ func TestSambaSectionAppearsInTheTextReport(t *testing.T) {
 	if !strings.Contains(text, "ID map verdict:") {
 		t.Fatal("the TXT report does not state the ID-map verdict")
 	}
+	// The section reads like the rest of the report: the stored identifiers
+	// stay in the JSON, not in the page the engineer reads.
+	for _, label := range []string{"Domain member", "Running", "Neither daemon keeps the other current", "Unknown"} {
+		if !strings.Contains(text, label) {
+			t.Errorf("the TXT report does not show %q:\n%s", label, text)
+		}
+	}
+	if strings.Contains(text, "smb.conf:        configured") {
+		t.Errorf("the TXT report prints the stored status identifier:\n%s", text)
+	}
+
+	path := filepath.Join(t.TempDir(), "report.html")
+	if err := writeHTMLReportFile(report, path); err != nil {
+		t.Fatalf("write the HTML report: %v", err)
+	}
+	html, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read the HTML report: %v", err)
+	}
+	for _, label := range []string{"Domain member", ">Running<", "Neither daemon keeps the other current"} {
+		if !strings.Contains(string(html), label) {
+			t.Errorf("the HTML report does not show %q", label)
+		}
+	}
+	for _, raw := range []string{">configured<", ">running<"} {
+		if strings.Contains(string(html), raw) {
+			t.Errorf("the HTML report prints the stored identifier %q", raw)
+		}
+	}
 }

@@ -26,9 +26,6 @@ import (
 // sambaConfPath is the marker supportconfig writes for the main Samba file.
 const sambaConfPath = "/etc/samba/smb.conf"
 
-// sssdConfSource is the provenance label of a range that comes from sssd.conf.
-const sssdConfSource = "sssd.conf"
-
 // Samba's default interval for the "*" block, used when smb.conf sets no range
 // for it: the documented default of idmap_tdb and the state of a stock member
 // server. Comparing it keeps an SSSD interval that reaches into the window from
@@ -37,6 +34,9 @@ const (
 	sambaDefaultRangeMin = 3000000
 	sambaDefaultRangeMax = 4000000
 )
+
+// sssdConfSource is the provenance label of a range that comes from sssd.conf.
+const sssdConfSource = "sssd.conf"
 
 // Winbind service states, read from systemd.txt.
 const (
@@ -546,6 +546,7 @@ func sambaBackendFor(options map[string]string, domain string) string {
 	}
 	return strings.ToLower(strings.TrimSpace(options[sambaIDMapKey("*", "backend")]))
 }
+
 
 // sambaDeclaresDomainIDMap reports whether smb.conf maps a domain. The "*"
 // block is Samba's default for local SIDs and proves nothing about domain
@@ -1095,16 +1096,72 @@ func sambaEvidenceText(lines []string) string {
 	return strings.Join(lines, " ; ")
 }
 
+// The section stores stable identifiers ("configured", "range_overlap") for
+// tooling and the JSON export. Every renderer shows the label instead, so the
+// section reads like the rest of the report.
+
+func sambaStatusText(status string) string {
+	switch status {
+	case sambaConfigured:
+		return "Domain member"
+	case sambaNotConfigured:
+		return "Not a domain member"
+	case sambaNotCollected:
+		return "smb.conf not collected"
+	}
+	return "Unknown"
+}
+
+func sambaServiceText(state string) string {
+	switch state {
+	case winbindRunning:
+		return "Running"
+	case winbindStopped:
+		return "Not running"
+	case winbindNotInstalled:
+		return "Not installed"
+	}
+	return "Unknown"
+}
+
+func sambaVerdictText(verdict string) string {
+	switch verdict {
+	case idMapConsistent:
+		return "Consistent"
+	case idMapDivergent:
+		return "Divergent"
+	case idMapRangeOverlap:
+		return "Range overlap"
+	}
+	return "Unknown"
+}
+
+func sambaSyncText(sync string) string {
+	switch sync {
+	case machineAccountSyncBoth:
+		return "Samba and SSSD keep each other current"
+	case machineAccountSyncKeytab:
+		return "Samba writes the system keytab"
+	case machineAccountSyncSSSD:
+		return "SSSD updates Samba's secrets.tdb"
+	case machineAccountSyncNone:
+		return "Neither daemon keeps the other current"
+	case machineAccountSyncUnknown:
+		return "smb.conf not collected"
+	}
+	return ""
+}
+
 // sambaReportLines renders the section for the TXT report.
 func sambaReportLines(sa SambaAssessment) []string {
 	lines := []string{
-		fmt.Sprintf(" [+] smb.conf:        %s", sa.Status),
+		fmt.Sprintf(" [+] smb.conf:        %s", sambaStatusText(sa.Status)),
 	}
 	if sa.Collected {
 		lines = append(lines, fmt.Sprintf(" [+] Security/Realm:  %s / %s (%s)",
 			sambaValueOr(sa.Security, "default"), sambaValueOr(sa.Realm, "not set"), sambaValueOr(sa.ServerRole, "role not collected")))
 	}
-	lines = append(lines, fmt.Sprintf(" [+] Winbind service: %s (configured: %v)", sa.Winbind.Service, sa.Winbind.Configured))
+	lines = append(lines, fmt.Sprintf(" [+] Winbind service: %s (configured: %v)", sambaServiceText(sa.Winbind.Service), sa.Winbind.Configured))
 	if len(sa.Winbind.NSSDatabases) > 0 {
 		lines = append(lines, fmt.Sprintf(" [!] Winbind in NSS:  %s", strings.Join(sa.Winbind.NSSDatabases, ", ")))
 	}
@@ -1115,9 +1172,9 @@ func sambaReportLines(sa SambaAssessment) []string {
 		lines = append(lines, " [X] Dual resolution: sss and winbind answer the same lookup")
 	}
 	if sa.Winbind.MachineAccountSync != "" {
-		lines = append(lines, fmt.Sprintf(" [+] Machine acct:    %s", sa.Winbind.MachineAccountSync))
+		lines = append(lines, fmt.Sprintf(" [+] Machine acct:    %s", sambaSyncText(sa.Winbind.MachineAccountSync)))
 	}
-	lines = append(lines, fmt.Sprintf(" [+] ID map verdict:  %s", sa.IDMap.Verdict))
+	lines = append(lines, fmt.Sprintf(" [+] ID map verdict:  %s", sambaVerdictText(sa.IDMap.Verdict)))
 	for _, r := range sa.IDMap.Ranges {
 		lines = append(lines, fmt.Sprintf("     %s %s: %d-%d", r.Source, sambaValueOr(r.Domain, "*"), r.Minimum, r.Maximum))
 	}

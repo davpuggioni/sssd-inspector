@@ -41,6 +41,40 @@ function HostsStatusBadge({ status }: { status: string }) {
   return <span className="status-badge success">Present</span>;
 }
 
+// The report stores stable identifiers ("configured", "range_overlap") for
+// tooling: the table shows the same words the TXT and HTML reports use.
+const SAMBA_STATUS: Record<string, string> = {
+  configured: 'Domain member',
+  not_configured: 'Not a domain member',
+  not_collected: 'smb.conf not collected',
+};
+const WINBIND_SERVICE: Record<string, string> = {
+  running: 'Running',
+  stopped: 'Not running',
+  not_installed: 'Not installed',
+  unknown: 'Unknown',
+};
+const IDMAP_VERDICT: Record<string, string> = {
+  consistent: 'Consistent',
+  divergent: 'Divergent',
+  range_overlap: 'Range overlap',
+  unknown: 'Unknown',
+};
+const MACHINE_SYNC: Record<string, string> = {
+  both: 'Samba and SSSD keep each other current',
+  keytab: 'Samba writes the system keytab',
+  sssd: "SSSD updates Samba's secrets.tdb",
+  none: 'Neither daemon keeps the other current',
+  unknown: 'smb.conf not collected',
+};
+
+function labelOf(labels: Record<string, string>, value?: string): string {
+  if (!value) {
+    return 'Unknown';
+  }
+  return labels[value] ?? value;
+}
+
 // SambaRows renders the Samba/winbind section. It exists only when the Go
 // report carries it, so a pure SSSD host keeps the table it had before.
 function SambaRows({ samba }: { samba: NonNullable<ReportData['samba']> }) {
@@ -63,7 +97,7 @@ function SambaRows({ samba }: { samba: NonNullable<ReportData['samba']> }) {
       <tr>
         <th>smb.conf</th>
         <td>
-          {samba.status}
+          {labelOf(SAMBA_STATUS, samba.status)}
           {samba.collected
             ? ` (security: ${samba.security || 'default'} / realm: ${samba.realm || 'not set'} / workgroup: ${samba.workgroup || 'not set'})`
             : ''}
@@ -72,7 +106,7 @@ function SambaRows({ samba }: { samba: NonNullable<ReportData['samba']> }) {
       <tr>
         <th>Winbind Service</th>
         <td>
-          {winbind.service}
+          {labelOf(WINBIND_SERVICE, winbind.service)}
           {winbind.dual_resolution ? (
             <> <span className="status-badge error">Dual resolution</span></>
           ) : null}
@@ -80,11 +114,11 @@ function SambaRows({ samba }: { samba: NonNullable<ReportData['samba']> }) {
       </tr>
       <tr><th>Winbind Wiring</th><td>{modes.length > 0 ? modes.join(' · ') : 'Not wired into NSS or PAM'}</td></tr>
       {winbind.machine_account_sync ? (
-        <tr><th>Machine Account Sync</th><td>{winbind.machine_account_sync}</td></tr>
+        <tr><th>Machine Account Sync</th><td>{labelOf(MACHINE_SYNC, winbind.machine_account_sync)}</td></tr>
       ) : null}
       <tr>
         <th>ID Map Verdict</th>
-        <td>{idmap.verdict}{idmap.samba_backend ? ` (backend: ${idmap.samba_backend})` : ''}</td>
+        <td>{labelOf(IDMAP_VERDICT, idmap.verdict)}{idmap.samba_backend ? ` (backend: ${idmap.samba_backend})` : ''}</td>
       </tr>
       {idmap.ranges && idmap.ranges.length > 0 ? (
         <tr>

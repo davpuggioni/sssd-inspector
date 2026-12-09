@@ -264,6 +264,10 @@ func buildJSONReport(report ReportData) ([]byte, error) {
 
 func writeHTMLReportFile(report ReportData, filename string) error {
 	t, err := template.New("report").Funcs(template.FuncMap{
+		"sambaStatus":      sambaStatusText,
+		"sambaService":     sambaServiceText,
+		"sambaVerdict":     sambaVerdictText,
+		"sambaSync":        sambaSyncText,
 		"healthScoreClass": healthScoreClass,
 		"mult":             func(a, b float64) float64 { return a * b },
 		"sevClass": func(s Severity) string {
