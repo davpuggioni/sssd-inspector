@@ -35,6 +35,10 @@ const (
 	sambaDefaultRangeMax = 4000000
 )
 
+// sambaDefaultRangeSource marks the interval Samba applies on its own, so the
+// report never shows a range under smb.conf that the file does not contain.
+const sambaDefaultRangeSource = sambaConfPath + " (default)"
+
 // sssdConfSource is the provenance label of a range that comes from sssd.conf.
 const sssdConfSource = "sssd.conf"
 
@@ -101,7 +105,7 @@ type WinbindAssessment struct {
 
 // IDMapRange is one configured UID/GID interval with its provenance.
 type IDMapRange struct {
-	Source  string `json:"source"` // sssd.conf | /etc/samba/smb.conf
+	Source  string `json:"source"` // sssd.conf | /etc/samba/smb.conf | /etc/samba/smb.conf (default)
 	Domain  string `json:"domain,omitempty"`
 	Minimum int    `json:"minimum"`
 	Maximum int    `json:"maximum"`
@@ -522,7 +526,7 @@ func sambaIDMapRanges(options map[string]string) []IDMapRange {
 		switch strings.ToLower(strings.TrimSpace(options[sambaIDMapKey("*", "backend")])) {
 		case "", "tdb":
 			out = append(out, IDMapRange{
-				Source: sambaConfPath, Domain: "*",
+				Source: sambaDefaultRangeSource, Domain: "*",
 				Minimum: sambaDefaultRangeMin, Maximum: sambaDefaultRangeMax,
 			})
 		}
@@ -736,6 +740,15 @@ func sssdMappingLabel(section *SssdSection) string {
 	return "from the AD POSIX attributes (rfc2307)"
 }
 
+// sambaRangeName names one smb.conf range in a sentence. The interval Samba
+// applies on its own says so: the file does not contain it.
+func sambaRangeName(r IDMapRange) string {
+	if r.Source == sambaDefaultRangeSource {
+		return r.Domain + " (default)"
+	}
+	return r.Domain
+}
+
 // rangeOverlap returns a human-readable overlap description, or "".
 func rangeOverlap(sssd, samba IDMapRange) string {
 	low := max(sssd.Minimum, samba.Minimum)
@@ -744,7 +757,7 @@ func rangeOverlap(sssd, samba IDMapRange) string {
 		return ""
 	}
 	return fmt.Sprintf("%d-%d (sssd.conf %d-%d, smb.conf %s %d-%d)",
-		low, high, sssd.Minimum, sssd.Maximum, samba.Domain, samba.Minimum, samba.Maximum)
+		low, high, sssd.Minimum, sssd.Maximum, sambaRangeName(samba), samba.Minimum, samba.Maximum)
 }
 
 // sambaRangeOverlap describes where two Samba idmap ranges intersect, or "".
@@ -755,7 +768,7 @@ func sambaRangeOverlap(a, b IDMapRange) string {
 		return ""
 	}
 	return fmt.Sprintf("%d-%d (smb.conf %s %d-%d overlaps %s %d-%d)",
-		low, high, a.Domain, a.Minimum, a.Maximum, b.Domain, b.Minimum, b.Maximum)
+		low, high, sambaRangeName(a), a.Minimum, a.Maximum, sambaRangeName(b), b.Minimum, b.Maximum)
 }
 
 // sambaSyncsSystemKeytab reports whether Samba keeps the system keytab — the
@@ -906,10 +919,8 @@ func assessIDMap(options map[string]string, cfg *ParsedConfig, sa SambaAssessmen
 	if sa.Winbind.Configured {
 		idm.SSSWithoutMapping = idm.SambaBackend == "sss" && sssBackendWithoutMapping(domain)
 		idm.RFC2307WithoutAttrs = idm.SambaBackend == "rfc2307" && !rfc2307AttrsEvidenced(domain)
-	}
-	// An idmap range that winbind never uses cannot collide with anything, so
-	// the overlaps are collected only for the host that actually maps.
-	if sa.Winbind.Configured {
+		// An idmap range that winbind never uses cannot collide with anything,
+		// so the overlaps are collected only for the host that actually maps.
 		var sambaRanges []IDMapRange
 		for _, r := range idm.Ranges {
 			if r.Source != sssdConfSource {
@@ -1178,7 +1189,7 @@ func sambaReportLines(sa SambaAssessment) []string {
 		lines = append(lines, fmt.Sprintf(" [+] Security/Realm:  %s / %s (%s)",
 			sambaValueOr(sa.Security, "default"), sambaValueOr(sa.Realm, "not set"), sambaValueOr(sa.ServerRole, "role not collected")))
 	}
-	lines = append(lines, fmt.Sprintf(" [+] Winbind service: %s (configured: %v)", sambaServiceText(sa.Winbind.Service), sa.Winbind.Configured))
+	lines = append(lines, fmt.Sprintf(" [+] Winbind service: %s", sambaServiceText(sa.Winbind.Service)))
 	if len(sa.Winbind.NSSDatabases) > 0 {
 		lines = append(lines, fmt.Sprintf(" [!] Winbind in NSS:  %s", strings.Join(sa.Winbind.NSSDatabases, ", ")))
 	}
@@ -1193,7 +1204,7 @@ func sambaReportLines(sa SambaAssessment) []string {
 	}
 	lines = append(lines, fmt.Sprintf(" [+] ID map verdict:  %s", sambaVerdictText(sa.IDMap.Verdict)))
 	for _, r := range sa.IDMap.Ranges {
-		lines = append(lines, fmt.Sprintf("     %s %s: %d-%d", r.Source, sambaValueOr(r.Domain, "*"), r.Minimum, r.Maximum))
+		lines = append(lines, fmt.Sprintf("     %s %s: %d-%d", r.Source, r.Domain, r.Minimum, r.Maximum))
 	}
 	if sa.IDMap.Summary != "" {
 		lines = append(lines, "     "+sa.IDMap.Summary)

@@ -87,7 +87,9 @@
   3000000-4000000 for `idmap config *` when smb.conf sets no range, which is the
   state of a stock member server. The section now adds that interval, so an SSSD
   `max_id` that reaches into the window is reported as an overlap instead of
-  passing unseen. An explicit range replaces the default.
+  passing unseen. An explicit range replaces the default, and the added interval
+  carries a `(default)` source label so the report never shows a range under
+  smb.conf that the file does not contain.
 * **An idmap block is found by realm first.** The block that governs the AD
   domain was looked up by workgroup alone, so a site whose `workgroup` differs
   from the DNS domain read as "no backend declared" and answered `unknown`. The

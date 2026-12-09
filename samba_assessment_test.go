@@ -483,10 +483,15 @@ max_id = 4000000
 	}
 	f := sambaFinding(report, "assessment:idmap:range-overlap")
 	if f == nil {
-		t.Fatalf("the default "+"*"+" range did not overlap: %+v", report.ConfigFindings)
+		t.Fatalf("the default * range did not overlap: %+v", report.ConfigFindings)
 	}
 	if !strings.Contains(f.Evidence, "3000000-4000000") {
 		t.Errorf("evidence must name the default interval, got %q", f.Evidence)
+	}
+	// The interval is not in smb.conf: the report must not attribute it to the
+	// file, or the engineer looks for a line that does not exist.
+	if !strings.Contains(f.Evidence, sambaConfPath+" (default)") {
+		t.Errorf("evidence must mark the interval as Samba's default, got %q", f.Evidence)
 	}
 }
 
