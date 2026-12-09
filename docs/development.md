@@ -143,6 +143,13 @@ it is embedded with `//go:embed all:frontend/dist`, so no Go command compiles
 `package main` without it. The GUI binary itself needs the GTK/WebKit
 development packages; the tests do not.
 
+`make smoke-gui` renders the built bundle in headless Chromium and checks the
+six window scenes (analysis, raw logs, compare, graph, Studio and empty Studio)
+against a report the CLI has just produced, so the rows a report renders are
+exercised without a desktop session. It needs `chromium` on `PATH` or a
+`CHROME_BIN` path, which the CI job does not carry, so it stays out of
+`make check`: run it before a change to the window or to a report row.
+
 There is no separate `go test` step for the golden corpus: `TestGoldenScenarios`
 runs with the rest. When its expectations change, regenerate **one** scenario
 and review the diff:

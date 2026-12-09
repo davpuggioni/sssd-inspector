@@ -19,7 +19,7 @@ NPM ?= npm
 BIN := bin
 
 # Tests that need no argument from the user.
-.PHONY: check fmt vet web-build web-test build build-cli test test-cli race smoke check-race bench bindings
+.PHONY: check fmt vet web-build web-test build build-cli test test-cli race smoke smoke-gui check-race bench bindings
 
 # Regenerate frontend/wailsjs after an App method or model changes. The
 # generator is the Wails version go.mod pins, read from the module here rather
@@ -93,6 +93,19 @@ smoke: build-cli
 	grep -q "example.com" "$$tmp/rawlogs_report.json" || { echo "smoke: -anonymize did not replace the domain"; exit 1; }; \
 	$(BIN)/sssd-inspector-cli -h 2>&1 | grep -q -- "-logdir" || { echo "smoke: -logdir missing from usage"; exit 1; }; \
 	echo "smoke: both CLI paths answered"
+
+# The window in headless Chromium: the six scenes of scripts/gui-smoke.mjs run
+# against the built bundle and a report the CLI has just produced, so the rows
+# the report renders are exercised end to end. It stays out of `check` because
+# it needs a local Chromium and the CI job carries no browser.
+smoke-gui: build-cli
+	@tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	( cd "$$tmp" && "$(CURDIR)/$(BIN)/sssd-inspector-cli" -analyze "$(CURDIR)/testdata/scenarios/samba-idmap-divergent/input" -json -anonymize >/dev/null 2>&1 ); \
+	report="$$tmp/input_report.json"; \
+	if [ ! -s "$$report" ]; then echo "smoke-gui: the CLI wrote no report"; exit 1; fi; \
+	browser=$$(command -v chromium || command -v chromium-browser || command -v google-chrome || true); \
+	if [ -z "$$browser" ]; then echo "smoke-gui: no chromium found; install one or set CHROME_BIN"; exit 1; fi; \
+	cd frontend && CHROME_BIN="$$browser" $(NPM) run smoke:gui -- --report "$$report" --out "$$tmp/gui"
 
 # Everything CI runs, in the same order.
 check: fmt vet web-test test test-cli smoke

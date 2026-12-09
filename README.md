@@ -459,7 +459,9 @@ the same Go service the `-definitions-info`, `-validate-rules` and
 
 `make check` reproduces the whole CI (gofmt, `go vet` in both build modes,
 vitest, the Go tests with and without the `cli` tag, and the two CLI smoke
-tests) in one command; `make race` adds the race detector. See
+tests) in one command; `make race` adds the race detector, and `make smoke-gui`
+checks the six window scenes in headless Chromium (it needs `chromium`, so it is
+not part of `check`). See
 [docs/development.md](docs/development.md#running-tests).
 
 ---
