@@ -647,7 +647,7 @@ The application supports YAML-based configuration in multiple locations (checked
 # SSSD Inspector Configuration
 app:
   name: "SSSD Inspector"
-  version: "0.2.6"
+  version: "0.2.7"
 
 analysis:
   max_file_size: "100MB"
