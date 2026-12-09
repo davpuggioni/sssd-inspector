@@ -624,10 +624,13 @@ go tool pprof http://localhost:6060/debug/pprof/goroutine
    ```
 2. **Add the entry** at the top of `docs/CHANGES.md`, the implementation
    summary, newest first. It is not `CHANGELOG.md`: that file does not exist.
-3. **Run full test suite**:
+3. **Run the full test suite**:
    ```bash
-   go test ./...
+   make check
    ```
+   It is the command the testing section above and the CI job use: gofmt,
+   `go vet` in both build modes, the frontend tests, the Go tests with and
+   without the `cli` tag, and the CLI smoke tests.
 4. **Build and package the release**:
    ```bash
    ./build_release.sh
