@@ -34,6 +34,9 @@
 * **What stays is the reference list**: option names and their non-identity
   values, group names, paths, counts, severity, timestamps and the text of the
   findings (the table matches `docs/anonymization.md` in RealmAudit).
+* **The guarantee has its own page**: `docs/anonymization.md` lists what is
+  removed, what stays, the placeholders and the known limits, and the README
+  links it, so the promise no longer lives only in the code.
 * **The GUI tooltip now says what it does**: "Redacts IP Addresses and Domain
   Names" was less than the toggle actually removes.
 * **Tests** (`anonymization_identity_test.go`): the password hidden in the

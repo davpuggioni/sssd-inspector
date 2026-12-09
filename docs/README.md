@@ -6,6 +6,7 @@
 - [Architecture](#architecture)
 - [Configuration](#configuration)
 - [API Reference](#api-reference)
+- [Anonymization](#anonymization)
 - [Development Guide](#development-guide)
 - [Testing](#testing)
 - [Deployment](#deployment)
@@ -55,6 +56,14 @@ The application uses a YAML configuration file (`config.yaml`) for customizable 
 - `LoadLastSession() (SessionState, error)`
 
 See [API Documentation](./api.md) for complete reference.
+
+## Anonymization
+
+`-anonymize` and the window toggle replace addresses, host names, domains,
+distinguished names and the identity values of `sssd.conf` before the report
+leaves the host. [Anonymization](./anonymization.md) lists every value that is
+replaced, the placeholder it becomes and what stays visible, including the
+known limits.
 
 ## Development Guide
 

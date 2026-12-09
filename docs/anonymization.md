@@ -1,0 +1,77 @@
+# Anonymization: what the report removes and what it keeps
+
+`sssd-inspector -anonymize` (CLI), the **Anonymize PII** toggle in the window
+and `anonymize: true` in the API scrub the report before it leaves the host.
+Both reports of a comparison follow the same rules, and raw-log analysis
+(`-logdir`) adds the identities it harvested from the logs to the same list.
+
+The report keeps the shape of every finding: the rule id, the category, the
+severity, the counts, the option names, the provenance and the text around the
+redacted values.
+
+## Removed
+
+| Value | Becomes |
+|---|---|
+| IPv4 addresses | `XXX.XXX.XXX.XXX` |
+| IPv6 addresses | `XXXX:XXXX::XXXX` |
+| MAC addresses | `XX:XX:XX:XX:XX:XX` |
+| E-mail addresses | `[REDACTED_USER]@example.com` |
+| Server name, FQDN and short name, in fields, in the `uname` line and in the syslog prefix of a log excerpt | `redacted-host` |
+| Search domain, Kerberos realm, `ad_domain`, every domain the `sssd.conf` snippet declares, their shared parent, and the `dc=` spelling of each | `example.com`, or `dc=example,dc=com` |
+| The Samba realm and the idmap domains | the same placeholders, with the `dc=` spelling where the report prints one |
+| A distinguished name with no option name in front of it: a certificate subject, the filter `ldap_access_filter` carries, a log line | `[REDACTED]` |
+| The value of an `sssd.conf` option that names an identity: `ldap_default_bind_dn`, every `ldap_*_search_base`, `ldap_sasl_authid`, `ldap_default_authtok` | `[REDACTED]`, option name kept |
+| The bind password (`ldap_default_authtok`) | `***`, also without the toggle |
+| Hardware manufacturer, hardware model, virtual identity and SCC status | `[REDACTED]` |
+| Provenance and evidence: `source_key`, `source_path`, finding messages, graph labels and entity ids, timeline and KB samples | the same rules |
+
+The `[section].key` structure of a source key survives: a key such as
+`domain/corp.internal.ldap_id_mapping` becomes
+`domain/example.com.ldap_id_mapping`.
+
+## Kept
+
+- File paths, unless a host name, a domain or an address is part of them.
+- Option names and their non-identity values, for example `ldap_id_mapping =
+  true`, `enumerate = false` or `krb5_realm = EXAMPLE.COM` after redaction.
+- Attribute mapping names such as `ldap_user_name = sAMAccountName`: they name
+  an attribute, not a person.
+- Group names.
+- Finding ids, categories, severities, counts, the health score and the
+  timestamps.
+- The operating system, the kernel release, the package names, the service
+  names and the names of the analysed files.
+- Ports, intervals, counts and the idmap ranges the Samba section prints.
+- The database names in `nsswitch.conf` and the service file names in `pam.d`:
+  `passwd`, `common-auth`, not a person.
+
+## Placeholders
+
+`example.com`, `dc=example,dc=com`, `redacted-host`, `[REDACTED_USER]@example.com`,
+`[REDACTED]`, `XXX.XXX.XXX.XXX`, `XXXX:XXXX::XXXX`, `XX:XX:XX:XX:XX:XX` and
+`***`.
+
+## Why some values stay
+
+A value with a single label is not turned into a domain token: a realm written
+`EXAMPLE` is also an ordinary word, and replacing it would rewrite the text of
+every finding that happens to contain it. The same rule keeps the NetBIOS
+workgroup visible. A realm with a dot is replaced as before.
+
+Anonymizing an already anonymized report changes nothing.
+
+## Known limits
+
+- **User names in log excerpts and in non-LDAP options stay visible.** The
+  report has no rule that recognises a person's name in a log line, and
+  `simple_allow_users = <name>` is not an `ldap_*` identity option, so both
+  survive. Remove those lines before you share a report with names you cannot
+  publish.
+- **A single-label realm and the NetBIOS workgroup stay**, as described above.
+- **A DN followed by prose takes the prose with it.** The DN is matched by its
+  shape, so `dc=corp,dc=internal is never read` loses the words after the DN
+  too. The DN is gone, and some finding text is shorter than it was.
+
+An anonymized report cannot be restored. The masking is deterministic: one
+value always becomes the same placeholder.
