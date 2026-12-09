@@ -611,8 +611,19 @@ go tool pprof http://localhost:6060/debug/pprof/goroutine
 
 ## Release Process
 
-1. **Update version** in `constants/constants.go` and `config.yaml`
-2. **Update CHANGELOG.md** with new features and fixes
+1. **Bump the version in four files, with the same number.**
+   - `constants/constants.go` (`AppVersion`): the one the binary prints, and the
+     one `build_release.sh` reads to name the tarball and to check `-v`.
+   - `config.yaml`: shipped in the tarball, so a stale value ships stale.
+   - The sample `config.yaml` in `README.md`.
+   - The sample `config.yaml` in `docs/configuration.md`.
+
+   ```bash
+   grep -rn 'version: "' config.yaml README.md docs/configuration.md
+   ./bin/sssd-inspector-cli -v          # must print the same number
+   ```
+2. **Add the entry** at the top of `docs/CHANGES.md`, the implementation
+   summary, newest first. It is not `CHANGELOG.md`: that file does not exist.
 3. **Run full test suite**:
    ```bash
    go test ./...
@@ -626,9 +637,9 @@ go tool pprof http://localhost:6060/debug/pprof/goroutine
    writes `dist/sssd-inspector-<version>-linux-amd64.tar.gz` (binary +
    `kb_articles/` + `LICENSE` + `README.md`, plus a `.sha256`).
 5. **Test binaries** on target platforms
-6. **Create release tag**:
+6. **Create release tag**, named after the version in `constants.AppVersion`:
    ```bash
-   git tag -a v0.2.4 -m "Release version 0.2.4"
-   git push origin v0.2.4
+   git tag -a v0.2.7 -m "Release version 0.2.7"
+   git push origin v0.2.7
    ```
 7. **Upload binaries** to release platform
