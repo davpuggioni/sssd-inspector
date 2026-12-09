@@ -3,7 +3,11 @@
 `sssd-inspector -anonymize` (CLI), the **Anonymize PII** toggle in the window
 and `anonymize: true` in the API scrub the report before it leaves the host.
 Both reports of a comparison follow the same rules, and raw-log analysis
-(`-logdir`) adds the identities it harvested from the logs to the same list.
+(`-logdir`) adds the identities it harvested from the logs to the same list: the
+domains from `[sssd[be[<domain>]]]`, `[domain/<domain>]` and `Domain
+[<domain>]`, the realms from principals, the host names from the syslog prefix
+and the URLs. Only a dotted value counts in the `[be[...]]` prefix, so the
+service name in `[be[ldap_id]]` stays.
 
 The report keeps the shape of every finding: the rule id, the category, the
 severity, the counts, the option names, the provenance and the text around the

@@ -120,6 +120,9 @@ type logPIITokens struct {
 var (
 	domainBracketRe = regexp.MustCompile(`(?i)\bdomain \[([^\[\]\s]{4,})\]`)
 	domainSectionRe = regexp.MustCompile(`\[domain/([^\[\]\s]+)\]`)
+	// The backend prefix every raw log line starts with names the domain the
+	// file belongs to: "[sssd[be[corp.internal]]]".
+	domainBackendRe = regexp.MustCompile(`\[sssd\[be\[([^\[\]\s]+)\]`)
 	realmAssignRe   = regexp.MustCompile(`(?i)\brealm\s*[=:]([A-Za-z][A-Za-z0-9.-]{2,})`)
 	principalHostRe = regexp.MustCompile(`\bhost/([A-Za-z0-9][A-Za-z0-9.-]*)@[A-Za-z0-9]`)
 	principalAtRe   = regexp.MustCompile(`\b[A-Za-z0-9._/-]+@([A-Z][A-Z0-9.-]{2,})\b`)
@@ -199,6 +202,11 @@ func harvestPIITokens(dir string, logFiles []string) logPIITokens {
 			}
 			if m := domainSectionRe.FindStringSubmatch(line); m != nil {
 				collect(&tokens.domains, seen["domain"], m[1], true)
+			}
+			if m := domainBackendRe.FindStringSubmatch(line); m != nil {
+				// A dotted value only: "[be[ldap_id]]" is a service name, and a
+				// named domain in an SSSD log always carries its dot.
+				collect(&tokens.domains, seen["domain"], m[1], false)
 			}
 			if m := realmAssignRe.FindStringSubmatch(line); m != nil && looksLikeRealm(m[1]) {
 				collect(&tokens.realms, seen["realm"], m[1], true)

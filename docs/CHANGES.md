@@ -69,6 +69,12 @@
   and the page says why: the same shape is the report's own prose ("for user
   authentication"). Pinned by `TestAnonymizeReport_HidesTheNamesInLogExcerpts`
   and `TestAnonymizeReport_LeavesABareUserNameAlone`.
+* **Raw-log mode harvests the backend prefix.** `[sssd[be[corp.internal]]]`
+  names the domain the log belongs to, but the harvest knew only `[domain/x]`
+  and `Domain [x]`: a report made with `-logdir -anonymize` from such a log kept
+  the customer domain in every excerpt. It is collected now, dotted values only,
+  so `[be[ldap_id]]` stays a service name. Pinned by
+  `TestHarvestPIITokens_ReadsTheDomainFromTheBackendPrefix`.
 * **The simple access provider's user lists are identity values.**
   `simple_allow_users = alice, bob` stayed in the snippet because only
   `ldap_*` keys were redacted. It now becomes `[REDACTED]`, and

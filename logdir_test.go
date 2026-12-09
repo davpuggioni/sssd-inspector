@@ -252,6 +252,45 @@ func TestHarvestPIITokens_RejectsFalsePositives(t *testing.T) {
 	}
 }
 
+// The backend prefix names the domain the log belongs to, but the harvest knew
+// only "[domain/x]" and "Domain [x]": a log that named it nowhere else kept the
+// customer domain in an anonymized raw-mode report.
+func TestHarvestPIITokens_ReadsTheDomainFromTheBackendPrefix(t *testing.T) {
+	dir := setupMockDir(t, map[string]string{
+		"corp.log": strings.Join([]string{
+			"(2026-09-18 10:00:01): [sssd[be[corp.internal]]] [sdap_id_op_connect_done] (0x0040): Connection failed: Clock skew too great",
+			"(2026-09-18 10:00:02): [sssd[be[corp.internal]]] [sdap_id_op_connect_done] (0x0040): Connection failed: Clock skew too great",
+		}, "\n"),
+	})
+	_, files, err := collectLogFiles(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tokens := harvestPIITokens(dir, files)
+	found := false
+	for _, d := range tokens.domains {
+		if d == "corp.internal" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("harvested domains = %v, want corp.internal from the [be[...]] prefix", tokens.domains)
+	}
+
+	report := analyzeLogsOnly(context.Background(), dir, files, true, nil)
+	data, err := json.Marshal(report)
+	if err != nil {
+		t.Fatalf("marshal the anonymized report: %v", err)
+	}
+	if strings.Contains(string(data), "corp.internal") {
+		t.Errorf("the anonymized report still carries the domain: %s", string(data))
+	}
+	if !strings.Contains(string(data), "example.com") {
+		t.Errorf("the prefix must keep its placeholder: %s", string(data))
+	}
+}
+
 // TestAnalyzeLogsOnly_DetectsLogErrors: the whole point of raw-log mode is
 // that the SSSD pattern engine still fires on *.log input.
 func TestAnalyzeLogsOnly_DetectsLogErrors(t *testing.T) {
