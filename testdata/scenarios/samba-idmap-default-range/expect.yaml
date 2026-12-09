@@ -1,0 +1,24 @@
+id: samba-idmap-default-range
+title: Samba alloca dal range "*" predefinito e si sovrappone all'intervallo SSSD
+notes: 'Difetto iniettato: smb.conf non dichiara idmap config * : range, quindi Samba alloca 3000000-4000000 (il default di idmap_tdb). SSSD mappa lo stesso dominio in modo manuale (ldap_id_mapping = false) con min_id 2000000 e max_id 4000000: i due intervalli si sovrappongono anche se smb.conf non ha nessuna riga di range per "*". Il mapping manuale serve a tenere fuori il finding di divergenza, quindi il report porta anche il warning log:manual-id-mapping.'
+findings:
+  - rule_id: assessment:idmap:range-overlap
+    severity: error
+    min_count: 1
+  - rule_id: log:manual-id-mapping
+    severity: warning
+    min_count: 1
+must_not_fire:
+  - assessment:idmap:backend-divergent
+  - assessment:winbind:dual-resolution
+  - assessment:winbind:smbd-without-winbind
+  - assessment:winbind:machine-password-rotation
+  - assessment:idmap:sss-package-missing
+  - assessment:idmap:rfc2307-without-attrs
+graph_node_kinds:
+  - entity=3
+  - finding=2
+  - source=1
+graph_edge_shapes:
+  - entity_to_entity:entity->entity=3
+  - finding_to_source:finding->source=1
