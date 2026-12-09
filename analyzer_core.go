@@ -638,9 +638,7 @@ const redactedUserMarker = "[REDACTED_USER]"
 //     verb followed by the account;
 //   - "Input name: alice" — the NSS responder names the request;
 //   - "sAMAccountName=alice" — the LDAP filter, and the entry it returned;
-//   - "user=alice" and "user [alice]" — SSSD's own lines;
-//   - "EXAMPLE\alice" — a name that carries its domain, the one form that
-//     needs no label: the backslash is the delimiter, and no prose writes one.
+//   - "user=alice" and "user [alice]" — SSSD's own lines.
 //
 // A bare name with no label and no domain is left alone. "For user
 // authentication", "for user overrides" and "for user and group" are ordinary
@@ -651,34 +649,45 @@ var logUserNamePatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)\binput name:\s*\[?([A-Za-z0-9][A-Za-z0-9._@\\-]*)`),
 	regexp.MustCompile(`(?i)\bsamaccountname\s*[=:]\s*\[?([A-Za-z0-9][A-Za-z0-9._@\\-]*)`),
 	regexp.MustCompile(`(?i)\buser\s*(?:=\s*\[?|\[\s*)([A-Za-z0-9][A-Za-z0-9._@\\-]*)`),
-	regexp.MustCompile(`[A-Za-z0-9][A-Za-z0-9.-]+\\+([A-Za-z0-9][A-Za-z0-9._-]*)`),
 }
+
+// qualifiedUserNamePattern matches a name that carries its domain in front of
+// it, the one form that needs no label. The part before the backslash must look
+// like a domain: a NetBIOS name ("EXAMPLE", capitals, at most 15 characters) or
+// a realm ("EXAMPLE.TEST", a dotted name). Without that, a path loses its file
+// name: "logs\report.txt" and "\\server\share" are not accounts, and a
+// leading backslash never starts a domain.
+//
+// Submatches: 1 is the character before the token (kept), 2 the domain, 3 the
+// account.
+var qualifiedUserNamePattern = regexp.MustCompile(`(^|[^A-Za-z0-9.\\-])((?:[A-Z][A-Z0-9-]{1,14}|[A-Za-z0-9][A-Za-z0-9.-]*\.[A-Za-z0-9-]+)\\+([A-Za-z0-9][A-Za-z0-9._-]*))`)
 
 // redactUserNames hides the accounts the log excerpts and the findings quote.
 // A qualified name keeps its domain, which the domain rules already turned into
 // a placeholder: the name was the identity, not the realm it logs in to.
 func redactUserNames(s string) string {
 	for _, pattern := range logUserNamePatterns {
-		s = replaceUserName(pattern, s)
+		s = replaceUserName(pattern, s, 1)
 	}
-	return s
+	return replaceUserName(qualifiedUserNamePattern, s, 3)
 }
 
-// replaceUserName applies one pattern and replaces only its name submatch, so
+// replaceUserName applies one pattern and replaces the text of one submatch, so
 // the label ("failed for user ") and the domain ("example.com\") survive. A
 // placeholder must come out of a second pass unchanged: anonymizing twice is a
 // promise, and "user [REDACTED_USER]" must not become "user [[REDACTED_USER]".
-func replaceUserName(pattern *regexp.Regexp, s string) string {
+func replaceUserName(pattern *regexp.Regexp, s string, group int) string {
+	start, end := 2*group, 2*group+1
 	return pattern.ReplaceAllStringFunc(s, func(match string) string {
 		loc := pattern.FindStringSubmatchIndex(match)
-		if loc == nil || loc[2] < 0 {
+		if loc == nil || loc[start] < 0 {
 			return match
 		}
-		name := match[loc[2]:loc[3]]
+		name := match[loc[start]:loc[end]]
 		if strings.HasPrefix(strings.ToUpper(name), "REDACTED") {
 			return match
 		}
-		return match[:loc[2]] + redactedUserMarker + match[loc[3]:]
+		return match[:loc[start]] + redactedUserMarker + match[loc[end]:]
 	})
 }
 

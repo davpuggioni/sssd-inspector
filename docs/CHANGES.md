@@ -61,9 +61,11 @@
   an engineer pastes into a ticket. `redactUserNames` hides the name after a
   failure verb (`failed for user bob`), after a label (`user=alice`,
   `user [alice]`, `Input name:`, `sAMAccountName=`) and in the qualified form
-  (`EXAMPLE\alice`, with the domain left as its placeholder). A bare name with
-  no label stays visible, and the page says why: the same shape is the report's
-  own prose ("for user authentication"). Pinned by
+  (`EXAMPLE\alice`, with the domain left as its placeholder). The part before
+  the backslash must look like a domain (a NetBIOS name in capitals, or a dotted
+  realm), so `logs\report.txt` and `\\server\share` keep their name. A bare name
+  with no label stays visible, and the page says why: the same shape is the
+  report's own prose ("for user authentication"). Pinned by
   `TestAnonymizeReport_HidesTheNamesInLogExcerpts` and
   `TestAnonymizeReport_LeavesABareUserNameAlone`.
 * **The simple access provider's user lists are identity values.**

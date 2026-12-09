@@ -22,7 +22,8 @@ redacted values.
 | The Samba realm and the idmap domains | the same placeholders, with the `dc=` spelling where the report prints one |
 | A distinguished name with no option name in front of it: a certificate subject, the filter `ldap_access_filter` carries, a log line | `[REDACTED]` |
 | The value of an `sssd.conf` option that names an identity: `ldap_default_bind_dn`, every `ldap_*_search_base`, `ldap_sasl_authid`, `ldap_default_authtok`, `simple_allow_users`, `simple_deny_users` | `[REDACTED]`, option name kept |
-| A user name in a log excerpt after a failure verb (`failed for user bob`), after a label (`user=alice`, `user [alice]`, `Input name: alice`, `sAMAccountName=alice`), or with its domain in front (`EXAMPLE\alice`) | `[REDACTED_USER]`; the domain in front of a qualified name keeps its own placeholder |
+| A user name in a log excerpt after a failure verb (`failed for user bob`), after a label (`user=alice`, `user [alice]`, `Input name: alice`, `sAMAccountName=alice`), or with its domain in front (`EXAMPLE\alice`, `example.test\alice`) | `[REDACTED_USER]`; the domain in front of a qualified name keeps its own placeholder |
+| Paths with a backslash (`logs\report.txt`, `\\server\share`) | unchanged: the part before the backslash must look like a domain (a NetBIOS name in capitals, or a dotted realm), so a path keeps its file name |
 | The bind password (`ldap_default_authtok`) | `***`, also without the toggle |
 | Hardware manufacturer, hardware model, virtual identity and SCC status | `[REDACTED]` |
 | Provenance and evidence: `source_key`, `source_path`, finding messages, graph labels and entity ids, timeline and KB samples | the same rules |

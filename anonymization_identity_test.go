@@ -317,6 +317,27 @@ func TestAnonymizeReport_HidesTheSimpleAllowUsersList(t *testing.T) {
 	}
 }
 
+// The domain-qualified rule must not take a path for an account: the part
+// before the backslash has to look like a domain (a NetBIOS name in capitals, or
+// a dotted realm).
+func TestAnonymizeReport_LeavesPathsAloneWithTheDomainRule(t *testing.T) {
+	const example = "the log is logs\\report.txt and the share is \\\\fileserver\\data (EXAMPLE\\alice signed in)"
+	report := ReportData{Problems: []string{example}}
+
+	anonymizeReport(&report, "")
+
+	got := report.Problems[0]
+	if !strings.Contains(got, `logs\report.txt`) {
+		t.Errorf("a relative path lost its file name: %q", got)
+	}
+	if !strings.Contains(got, `\\fileserver\data`) {
+		t.Errorf("a UNC share lost its name: %q", got)
+	}
+	if !strings.Contains(got, `EXAMPLE\[REDACTED_USER]`) {
+		t.Errorf("a NetBIOS-qualified account must still be redacted: %q", got)
+	}
+}
+
 // Without a label or a domain nothing in the text says the token is an account,
 // and the same shape is the report's own prose. The page names this limit.
 func TestAnonymizeReport_LeavesABareUserNameAlone(t *testing.T) {
