@@ -147,8 +147,10 @@ development packages; the tests do not.
 six window scenes (analysis, raw logs, compare, graph, Studio and empty Studio)
 against a report the CLI has just produced, so the rows a report renders are
 exercised without a desktop session. It needs `chromium` on `PATH` or a
-`CHROME_BIN` path, which the CI job does not carry, so it stays out of
-`make check`: run it before a change to the window or to a report row.
+`CHROME_BIN` path. The CI job installs Chromium and runs the same target after
+the frontend build, so a broken renderer fails the pull request; it stays out of
+`make check` because a local run should not need a browser. Run it before a
+change to the window or to a report row.
 
 There is no separate `go test` step for the golden corpus: `TestGoldenScenarios`
 runs with the rest. When its expectations change, regenerate **one** scenario

@@ -462,7 +462,8 @@ the same Go service the `-definitions-info`, `-validate-rules` and
 vitest, the Go tests with and without the `cli` tag, and the two CLI smoke
 tests) in one command; `make race` adds the race detector, and `make smoke-gui`
 checks the six window scenes in headless Chromium (it needs `chromium`, so it is
-not part of `check`). See
+not part of `check`; CI installs Chromium and runs it on every pull request).
+See
 [docs/development.md](docs/development.md#running-tests).
 
 ---

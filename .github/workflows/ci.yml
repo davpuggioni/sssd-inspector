@@ -40,6 +40,25 @@ jobs:
         working-directory: frontend
         run: npm test
 
+      - name: Set up Chromium (GUI smoke)
+        # The window cannot start without a desktop and WebKitGTK, so the six
+        # scenes render the built bundle in headless Chromium instead. This
+        # action unpacks a Chrome for Testing build and prints its path: no snap
+        # package that only wraps one, no apt package that vanishes with a
+        # release.
+        id: chrome
+        uses: browser-actions/setup-chrome@v2
+        with:
+          install-dependencies: true
+
+      - name: GUI smoke test (the six window scenes in Chromium)
+        # Runs the same target a developer runs, with the browser installed
+        # above, so a renderer that breaks on a report field fails the job
+        # instead of merging.
+        env:
+          CHROME_BIN: ${{ steps.chrome.outputs.chrome-path }}
+        run: make smoke-gui
+
       - name: Install hybrid (GUI) build dependencies
         # The hybrid binary links GTK + WebKit via Wails; the static CLI
         # binary (build tag cli) needs no system libraries.

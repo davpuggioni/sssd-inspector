@@ -1,5 +1,17 @@
 # Implementation Summary
 
+## 2026-12-09 — The window smoke runs in CI
+
+* **A renderer could break and still merge.** `make smoke-gui` rendered the six
+  window scenes only by hand, so the CI job never opened the built bundle: the
+  Samba rows shipped unchecked. The job now installs a Chrome for Testing build
+  (`browser-actions/setup-chrome`) after the frontend build and runs the same
+  target, so a scene that fails blocks the pull request.
+* **The target now honours `CHROME_BIN`.** `make smoke-gui` overwrote the
+  variable with the browser it found on `PATH`, and then told the user to set a
+  variable it ignored. An existing `CHROME_BIN` wins; the `command -v` search is
+  the fallback.
+
 ## 2026-12-09 — Anonymization hides the identities sssd.conf names
 
 * **The bind password left the host.** `sssd_config_snippet` carried

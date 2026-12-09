@@ -96,14 +96,14 @@ smoke: build-cli
 
 # The window in headless Chromium: the six scenes of scripts/gui-smoke.mjs run
 # against the built bundle and a report the CLI has just produced, so the rows
-# the report renders are exercised end to end. It stays out of `check` because
-# it needs a local Chromium and the CI job carries no browser.
+# the report renders are exercised end to end. It stays out of `check` so a
+# local run needs no browser; the CI job installs Chromium and runs this target.
 smoke-gui: build-cli
 	@tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
 	( cd "$$tmp" && "$(CURDIR)/$(BIN)/sssd-inspector-cli" -analyze "$(CURDIR)/testdata/scenarios/samba-idmap-divergent/input" -json -anonymize >/dev/null 2>&1 ); \
 	report="$$tmp/input_report.json"; \
 	if [ ! -s "$$report" ]; then echo "smoke-gui: the CLI wrote no report"; exit 1; fi; \
-	browser=$$(command -v chromium || command -v chromium-browser || command -v google-chrome || true); \
+	browser=$${CHROME_BIN:-$$(command -v chromium || command -v chromium-browser || command -v google-chrome || true)}; \
 	if [ -z "$$browser" ]; then echo "smoke-gui: no chromium found; install one or set CHROME_BIN"; exit 1; fi; \
 	cd frontend && CHROME_BIN="$$browser" $(NPM) run smoke:gui -- --report "$$report" --out "$$tmp/gui"
 
