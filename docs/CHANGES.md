@@ -93,8 +93,11 @@
   attributes, unsynced machine account, `smbd` without winbind, standalone Samba
   stays silent, pure SSSD host gets no section, no sssd.conf, a realm no SSSD
   domain serves, `etc.txt` fallback, relevant-file list, TXT rendering) plus
-  the golden scenario `samba-idmap-divergent`, which pins the divergent backend
-  as the only finding in a bundle whose ranges do not overlap.
+  three golden scenarios: `samba-idmap-divergent` pins the divergent backend as
+  the only finding in a bundle whose ranges do not overlap, and
+  `samba-idmap-sss-without-mapping` and `samba-idmap-rfc2307-no-posix` carry the
+  two verdicts that only unit tests covered, so the corpus checks them from the
+  input to the report and the graph.
 * **Not imported**: the share/mask/denial model (F2/F3) and the group
   membership model (F1). They need the assessment layer this codebase does not
   have, and stay tracked separately.

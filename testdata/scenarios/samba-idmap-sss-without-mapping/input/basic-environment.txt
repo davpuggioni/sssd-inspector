@@ -1,0 +1,4 @@
+#==[ Supportconfig ]==#
+Hostname: testhost01.example.test
+Kernel: 6.4.0-150600.23.30-default
+OS: SUSE Linux Enterprise Server 15 SP6

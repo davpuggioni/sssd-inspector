@@ -1,0 +1,20 @@
+id: samba-idmap-rfc2307-no-posix
+title: Samba legge uidNumber/gidNumber da AD, ma nessuno li popola
+notes: 'Difetto iniettato: smb.conf mappa EXAMPLE con il backend rfc2307 (range 100000-199999) mentre il dominio SSSD corrispondente usa ldap_id_mapping = true, cioe deriva gli ID dal SID e non legge gli attributi POSIX. Il bundle non mostra alcuna evidenza che uidNumber/gidNumber siano popolati, quindi idmap_rfc2307 non ha un''identita da restituire. Il range Samba non si sovrappone a quello SSSD e idmap_rfc2307 legge gli attributi invece di allocare ID, quindi non e un caso di backend divergente.'
+findings:
+  - rule_id: assessment:idmap:rfc2307-without-attrs
+    severity: error
+    min_count: 1
+must_not_fire:
+  - assessment:idmap:backend-divergent
+  - assessment:idmap:range-overlap
+  - assessment:idmap:sss-package-missing
+  - assessment:idmap:sss-backend-without-mapping
+  - assessment:winbind:dual-resolution
+  - assessment:winbind:smbd-without-winbind
+  - assessment:winbind:machine-password-rotation
+graph_node_kinds:
+  - entity=3
+  - finding=1
+graph_edge_shapes:
+  - entity_to_entity:entity->entity=3

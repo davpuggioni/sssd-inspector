@@ -1,0 +1,25 @@
+id: samba-idmap-sss-without-mapping
+title: Samba delega a idmap_sss, ma il dominio SSSD non mappa dal SID
+notes: 'Difetto iniettato: smb.conf mappa EXAMPLE con il backend sss (range 100000-199999) mentre il dominio SSSD corrispondente ha ldap_id_mapping = false, quindi legge uidNumber/gidNumber invece di derivarli dal SID. idmap_sss delega a SSSD e non ha un algoritmo proprio: senza gli attributi POSIX popolati l''utente SMB non ha identita. Il modulo e installato (sssd-winbind-idmap in rpm.txt), quindi il finding sulla confezione mancante non deve scattare. Il warning log:manual-id-mapping scatta per lo stesso ldap_id_mapping = false: e la stessa causa vista dal lato SSSD, e indica il rimedio (popolare uidNumber/gidNumber in AD), quindi resta atteso in questo scenario.'
+findings:
+  - rule_id: assessment:idmap:sss-backend-without-mapping
+    severity: error
+    min_count: 1
+  - rule_id: log:manual-id-mapping
+    severity: warning
+    min_count: 1
+must_not_fire:
+  - assessment:idmap:backend-divergent
+  - assessment:idmap:range-overlap
+  - assessment:idmap:sss-package-missing
+  - assessment:idmap:rfc2307-without-attrs
+  - assessment:winbind:dual-resolution
+  - assessment:winbind:smbd-without-winbind
+  - assessment:winbind:machine-password-rotation
+graph_node_kinds:
+  - entity=3
+  - finding=2
+  - source=1
+graph_edge_shapes:
+  - entity_to_entity:entity->entity=3
+  - finding_to_source:finding->source=1
