@@ -21,7 +21,8 @@ redacted values.
 | Search domain, Kerberos realm, `ad_domain`, every domain the `sssd.conf` snippet declares, their shared parent, and the `dc=` spelling of each | `example.com`, or `dc=example,dc=com` |
 | The Samba realm and the idmap domains | the same placeholders, with the `dc=` spelling where the report prints one |
 | A distinguished name with no option name in front of it: a certificate subject, the filter `ldap_access_filter` carries, a log line | `[REDACTED]` |
-| The value of an `sssd.conf` option that names an identity: `ldap_default_bind_dn`, every `ldap_*_search_base`, `ldap_sasl_authid`, `ldap_default_authtok` | `[REDACTED]`, option name kept |
+| The value of an `sssd.conf` option that names an identity: `ldap_default_bind_dn`, every `ldap_*_search_base`, `ldap_sasl_authid`, `ldap_default_authtok`, `simple_allow_users`, `simple_deny_users` | `[REDACTED]`, option name kept |
+| A user name in a log excerpt after a failure verb (`failed for user bob`), after a label (`user=alice`, `user [alice]`, `Input name: alice`, `sAMAccountName=alice`), or with its domain in front (`EXAMPLE\alice`) | `[REDACTED_USER]`; the domain in front of a qualified name keeps its own placeholder |
 | The bind password (`ldap_default_authtok`) | `***`, also without the toggle |
 | Hardware manufacturer, hardware model, virtual identity and SCC status | `[REDACTED]` |
 | Provenance and evidence: `source_key`, `source_path`, finding messages, graph labels and entity ids, timeline and KB samples | the same rules |
@@ -48,9 +49,9 @@ The `[section].key` structure of a source key survives: a key such as
 
 ## Placeholders
 
-`example.com`, `dc=example,dc=com`, `redacted-host`, `[REDACTED_USER]@example.com`,
-`[REDACTED]`, `XXX.XXX.XXX.XXX`, `XXXX:XXXX::XXXX`, `XX:XX:XX:XX:XX:XX` and
-`***`.
+`example.com`, `dc=example,dc=com`, `redacted-host`, `[REDACTED_USER]`,
+`[REDACTED_USER]@example.com`, `[REDACTED]`, `XXX.XXX.XXX.XXX`, `XXXX:XXXX::XXXX`,
+`XX:XX:XX:XX:XX:XX` and `***`.
 
 ## Why some values stay
 
@@ -63,11 +64,13 @@ Anonymizing an already anonymized report changes nothing.
 
 ## Known limits
 
-- **User names in log excerpts and in non-LDAP options stay visible.** The
-  report has no rule that recognises a person's name in a log line, and
-  `simple_allow_users = <name>` is not an `ldap_*` identity option, so both
-  survive. Remove those lines before you share a report with names you cannot
-  publish.
+- **A bare user name with no label stays visible.** `Requesting info for
+  [alice]` names an account, but nothing in the text marks it as one, and the
+  same shape is the report's own prose ("for user authentication", "for user
+  overrides"). A rule that guessed would rewrite the text and hide nothing, so
+  the mask covers the labelled forms, the failure-verb form and the
+  domain-qualified form. Read the snippet before you share a report with names
+  you cannot publish.
 - **A single-label realm and the NetBIOS workgroup stay**, as described above.
 - **A DN followed by prose takes the prose with it.** The DN is matched by its
   shape, so `dc=corp,dc=internal is never read` loses the words after the DN

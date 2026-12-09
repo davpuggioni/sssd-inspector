@@ -530,12 +530,14 @@ func maskSSSDSecrets(s string) string {
 // sssdIdentityKey matches an sssd.conf assignment whose value is an identity or
 // a credential rather than a setting: every DN (ldap_default_bind_dn, and the
 // pwdlockout DN that lives under the search base), every search base
-// (ldap_search_base and the per-map ones), the SASL principal, and the bind
-// password. Those values are not the AD domain and usually share no label with
-// it, so the domain tokens never reach them, and the snippet would keep the
-// bind account and the organization. ldap_default_authtok_type stays (an enum)
-// and so does ldap_user_name (an attribute mapping, not an identity).
-var sssdIdentityKey = regexp.MustCompile(`(?i)\bldap_(?:[a-z0-9]+_)*(?:dn|search_base|sasl_authid|default_authtok)\s*=\s*`)
+// (ldap_search_base and the per-map ones), the SASL principal, the bind
+// password, and the simple access provider's user lists. Those values are not
+// the AD domain and usually share no label with it, so the domain tokens never
+// reach them, and the snippet would keep the bind account, the people allowed to
+// log in and the organization. ldap_default_authtok_type stays (an enum) and so
+// does ldap_user_name (an attribute mapping, not an identity); the group lists
+// stay too, because group names are kept.
+var sssdIdentityKey = regexp.MustCompile(`(?i)\b(?:ldap_(?:[a-z0-9]+_)*(?:dn|search_base|sasl_authid|default_authtok)|simple_(?:allow|deny)_users)\s*=\s*`)
 
 // sssdNextKey finds the assignment that follows a value on the same line. The
 // pattern is case-sensitive and needs an underscore in the name: a DN value can
@@ -623,6 +625,60 @@ func redactDistinguishedNames(s string) string {
 			return dn
 		}
 		return constants.RedactedMarker
+	})
+}
+
+// redactedUserMarker is what a user name becomes. The e-mail rule writes the
+// same marker in front of its domain; a bare account keeps no domain at all.
+const redactedUserMarker = "[REDACTED_USER]"
+
+// logUserNamePatterns match an account that a log line marks as one, with the
+// account in the first submatch:
+//   - "failed for user bob" — pam_sss and Samba write a denial as a failure
+//     verb followed by the account;
+//   - "Input name: alice" — the NSS responder names the request;
+//   - "sAMAccountName=alice" — the LDAP filter, and the entry it returned;
+//   - "user=alice" and "user [alice]" — SSSD's own lines;
+//   - "EXAMPLE\alice" — a name that carries its domain, the one form that
+//     needs no label: the backslash is the delimiter, and no prose writes one.
+//
+// A bare name with no label and no domain is left alone. "For user
+// authentication", "for user overrides" and "for user and group" are ordinary
+// prose in the report's own text, so a rule that guessed would rewrite the text
+// without hiding an identity. docs/anonymization.md lists that limit.
+var logUserNamePatterns = []*regexp.Regexp{
+	regexp.MustCompile(`(?i)\b(?:failed|denied|invalid|unknown|expired|locked)\s+for user\s+\[?([A-Za-z0-9][A-Za-z0-9._@\\-]*)`),
+	regexp.MustCompile(`(?i)\binput name:\s*\[?([A-Za-z0-9][A-Za-z0-9._@\\-]*)`),
+	regexp.MustCompile(`(?i)\bsamaccountname\s*[=:]\s*\[?([A-Za-z0-9][A-Za-z0-9._@\\-]*)`),
+	regexp.MustCompile(`(?i)\buser\s*(?:=\s*\[?|\[\s*)([A-Za-z0-9][A-Za-z0-9._@\\-]*)`),
+	regexp.MustCompile(`[A-Za-z0-9][A-Za-z0-9.-]+\\+([A-Za-z0-9][A-Za-z0-9._-]*)`),
+}
+
+// redactUserNames hides the accounts the log excerpts and the findings quote.
+// A qualified name keeps its domain, which the domain rules already turned into
+// a placeholder: the name was the identity, not the realm it logs in to.
+func redactUserNames(s string) string {
+	for _, pattern := range logUserNamePatterns {
+		s = replaceUserName(pattern, s)
+	}
+	return s
+}
+
+// replaceUserName applies one pattern and replaces only its name submatch, so
+// the label ("failed for user ") and the domain ("example.com\") survive. A
+// placeholder must come out of a second pass unchanged: anonymizing twice is a
+// promise, and "user [REDACTED_USER]" must not become "user [[REDACTED_USER]".
+func replaceUserName(pattern *regexp.Regexp, s string) string {
+	return pattern.ReplaceAllStringFunc(s, func(match string) string {
+		loc := pattern.FindStringSubmatchIndex(match)
+		if loc == nil || loc[2] < 0 {
+			return match
+		}
+		name := match[loc[2]:loc[3]]
+		if strings.HasPrefix(strings.ToUpper(name), "REDACTED") {
+			return match
+		}
+		return match[:loc[2]] + redactedUserMarker + match[loc[3]:]
 	})
 }
 
@@ -740,7 +796,7 @@ func anonymizeReport(r *ReportData, dirPath string, extraTokens ...redactToken) 
 		s = ipRegex.ReplaceAllString(s, "XXX.XXX.XXX.XXX")
 		s = ipv6Regex.ReplaceAllString(s, "XXXX:XXXX::XXXX")
 		s = macRegex.ReplaceAllString(s, "XX:XX:XX:XX:XX:XX")
-		s = emailRegex.ReplaceAllString(s, "[REDACTED_USER]@example.com")
+		s = emailRegex.ReplaceAllString(s, redactedUserMarker+"@example.com")
 
 		// Raw-log mode (extraTokens): scrub the harvested identity values
 		// BEFORE the field-driven replacements below, so a FQDN host
@@ -788,6 +844,7 @@ func anonymizeReport(r *ReportData, dirPath string, extraTokens ...redactToken) 
 		// Last, because it replaces a whole value rather than a token: an
 		// identity the rules above rewrote inside it is gone with it.
 		s = redactSSSDIdentityValues(s)
+		s = redactUserNames(s)
 		// A DN without an option name is only recognisable by its shape, so it
 		// runs on what the rules above left: a redacted option value is already
 		// [REDACTED], and a domain DN has become its placeholder.

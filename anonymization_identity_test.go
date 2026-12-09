@@ -257,6 +257,82 @@ func TestAnonymizeReport_DoesNotRedactASingleLabelRealm(t *testing.T) {
 	}
 }
 
+// A log excerpt names the account after a failure verb, after a label, or with
+// its domain in front of it. Those are the forms SSSD, PAM and Samba write, and
+// the excerpt is the part of the report an engineer pastes into a ticket.
+func TestAnonymizeReport_HidesTheNamesInLogExcerpts(t *testing.T) {
+	report := ReportData{
+		AdDomain: "corp.internal",
+		SSSDLogErrors: []SSSDLogError{{
+			Description: "authentication failed",
+			Examples: []string{
+				"Aug 18 10:00:02 testhost01 sssd[33888]: pam_sss authentication failed for user bob",
+				"(2026-03-03 09:12:02): [sssd[pam]] PAM_AUTHINFO_UNAVAIL: user corp.internal\\alice denied",
+				"(2026-03-03 09:12:03): [sssd[nss]] Input name: carol",
+				"(2026-03-03 09:12:04): [sssd[be]] sAMAccountName=dave entry missing",
+				"(2026-03-03 09:12:05): [sssd[nss]] user [erin] not found",
+			},
+		}},
+	}
+
+	anonymizeReport(&report, "")
+
+	joined := strings.Join(report.SSSDLogErrors[0].Examples, "\n")
+	for _, name := range []string{"alice", "bob", "carol", "dave", "erin"} {
+		if strings.Contains(strings.ToLower(joined), name) {
+			t.Errorf("the excerpt still names %q:\n%s", name, joined)
+		}
+	}
+	if got := strings.Count(joined, "[REDACTED_USER]"); got != 5 {
+		t.Errorf("want five redacted accounts, got %d:\n%s", got, joined)
+	}
+	// A qualified name keeps the domain it logs in to, which is a placeholder by
+	// the time the name is replaced: the name is the identity here.
+	if !strings.Contains(joined, "example.com\\[REDACTED_USER]") {
+		t.Errorf("the qualified name must keep its domain placeholder:\n%s", joined)
+	}
+}
+
+// simple_allow_users lists the people allowed to log in: an identity list like
+// a search base, not an option with a setting.
+func TestAnonymizeReport_HidesTheSimpleAllowUsersList(t *testing.T) {
+	report := ReportData{SSSDConfigSnippet: "[domain/corp.internal]\n" +
+		"access_provider = simple\n" +
+		"simple_allow_users = alice, bob\n" +
+		"simple_allow_groups = admins\n"}
+
+	anonymizeReport(&report, "")
+
+	for _, name := range []string{"alice", "bob"} {
+		if strings.Contains(strings.ToLower(report.SSSDConfigSnippet), name) {
+			t.Errorf("the allow list still names %q:\n%s", name, report.SSSDConfigSnippet)
+		}
+	}
+	if !strings.Contains(report.SSSDConfigSnippet, "simple_allow_users = [REDACTED]") {
+		t.Errorf("the option name must stay next to the placeholder: %q", report.SSSDConfigSnippet)
+	}
+	// Group names stay visible; docs/anonymization.md lists them as kept.
+	if !strings.Contains(report.SSSDConfigSnippet, "simple_allow_groups = admins") {
+		t.Errorf("a group list must keep its value: %q", report.SSSDConfigSnippet)
+	}
+}
+
+// Without a label or a domain nothing in the text says the token is an account,
+// and the same shape is the report's own prose. The page names this limit.
+func TestAnonymizeReport_LeavesABareUserNameAlone(t *testing.T) {
+	const example = "(2026-03-03 09:12:02): [sssd[nss]] Requesting info for [alice]"
+	report := ReportData{SSSDLogErrors: []SSSDLogError{{
+		Description: "lookup",
+		Examples:    []string{example},
+	}}}
+
+	anonymizeReport(&report, "")
+
+	if got := report.SSSDLogErrors[0].Examples[0]; got != example {
+		t.Errorf("a bare bracketed name was rewritten: %q", got)
+	}
+}
+
 func TestAnonymizingTwiceChangesNothing(t *testing.T) {
 	report := ReportData{
 		AdDomain: "corp.internal",
@@ -265,6 +341,10 @@ func TestAnonymizingTwiceChangesNothing(t *testing.T) {
 			"ldap_default_bind_dn = cn=svc,ou=apps,o=corp\n" +
 			"ldap_search_base = dc=corp,dc=internal\n",
 		Problems: []string{"TLS subject CN=host,OU=Workstations,O=Organization on dc01.corp.internal"},
+		SSSDLogErrors: []SSSDLogError{{
+			Description: "authentication failed",
+			Examples:    []string{"pam_sss authentication failed for user bob", "user [alice] not found"},
+		}},
 	}
 
 	anonymizeReport(&report, "")

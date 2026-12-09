@@ -44,6 +44,22 @@
   used to be replaced everywhere. Pinned by
   `TestAnonymizingTwiceChangesNothing` and
   `TestAnonymizeReport_DoesNotRedactASingleLabelRealm`.
+* **User names in log excerpts are masked.** The page named this as a limit: a
+  PAM denial line quotes the account, and the excerpt is the part of the report
+  an engineer pastes into a ticket. `redactUserNames` hides the name after a
+  failure verb (`failed for user bob`), after a label (`user=alice`,
+  `user [alice]`, `Input name:`, `sAMAccountName=`) and in the qualified form
+  (`EXAMPLE\alice`, with the domain left as its placeholder). A bare name with
+  no label stays visible, and the page says why: the same shape is the report's
+  own prose ("for user authentication"). Pinned by
+  `TestAnonymizeReport_HidesTheNamesInLogExcerpts` and
+  `TestAnonymizeReport_LeavesABareUserNameAlone`.
+* **The simple access provider's user lists are identity values.**
+  `simple_allow_users = alice, bob` stayed in the snippet because only
+  `ldap_*` keys were redacted. It now becomes `[REDACTED]`, and
+  `simple_deny_users` with it; `simple_allow_groups` keeps its value, because
+  the page keeps group names. Pinned by
+  `TestAnonymizeReport_HidesTheSimpleAllowUsersList`.
 * **What stays is the reference list**: option names and their non-identity
   values, group names, paths, counts, severity, timestamps and the text of the
   findings (the table matches `docs/anonymization.md` in RealmAudit).
@@ -54,8 +70,8 @@
   Names" was less than the toggle actually removes.
 * **Tests** (`anonymization_identity_test.go`): the password hidden in the
   snippet without `-anonymize`, the three identity options, a certificate
-  subject, the domain's own DN kept, the spaced DN spelling, the prefix bug, and
-  idempotence.
+  subject, the domain's own DN kept, the spaced DN spelling, the prefix bug, the
+  log user names, the allow list, the bare name that stays, and idempotence.
 
 ## 2026-12-09 — Samba and winbind join the analysis, and the ID gap is checked
 
