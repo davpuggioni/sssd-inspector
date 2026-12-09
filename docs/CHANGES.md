@@ -55,8 +55,11 @@
   of the single `WinbindService` string the old detector produced. The section
   is nil when the bundle shows neither `smb.conf` nor a winbind stack, so a
   pure SSSD report is unchanged.
-* **ID-map checks against the matching SSSD domain** (`krb5_realm` first,
-  otherwise the only AD domain): `assessment:idmap:backend-divergent`
+* **ID-map checks against the matching SSSD domain**: a realm names exactly
+  one domain and matches only it (through `krb5_realm`, or `ad_domain` when the
+  realm is inferred), the only AD domain is used when smb.conf names no realm,
+  and with no domain identified the section reports `unknown` instead of a
+  divergence it cannot prove. `assessment:idmap:backend-divergent`
   (`rid`/`autorid`, or `idmap_ad` where SSSD maps from the SID),
   `assessment:idmap:range-overlap` (the SSSD interval against a Samba range,
   and two Samba ranges against each other, with testparm's `idmap_ad`/
@@ -84,12 +87,12 @@
   state, so the two cannot disagree.
 * **All three renderers**: a TXT block, rows in the HTML table, and the same
   rows in the React table.
-* **Regression tests**: 14 unit cases in `samba_assessment_test.go` (divergent
+* **Regression tests**: 15 unit cases in `samba_assessment_test.go` (divergent
   backend, overlapping range, dual resolution, missing module, `idmap_sss` over
   an SSSD domain without algorithmic mapping, `idmap_rfc2307` with no POSIX
   attributes, unsynced machine account, `smbd` without winbind, standalone Samba
-  stays silent, pure SSSD host gets no section, no sssd.conf, `etc.txt` fallback,
-  relevant-file list, TXT rendering) plus
+  stays silent, pure SSSD host gets no section, no sssd.conf, a realm no SSSD
+  domain serves, `etc.txt` fallback, relevant-file list, TXT rendering) plus
   the golden scenario `samba-idmap-divergent`, which pins the divergent backend
   as the only finding in a bundle whose ranges do not overlap.
 * **Not imported**: the share/mask/denial model (F2/F3) and the group

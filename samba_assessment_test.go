@@ -294,15 +294,16 @@ func TestSambaSectionStaysAbsentOnAPureSSSDHost(t *testing.T) {
 	}
 }
 
-// Without sssd.conf there is no domain to compare with. The section must still
-// judge what Samba does on its own, and must not dereference a missing domain.
+// Without sssd.conf there is no domain to compare with, so no verdict about
+// divergence is possible, and the section must not dereference the missing
+// domain either.
 func TestSambaSectionJudgesAMappingWithoutSSSDConfig(t *testing.T) {
 	cases := []struct {
 		name    string
 		backend string
 		verdict string
 	}{
-		{"backend that allocates its own ids", "rid", idMapDivergent},
+		{"backend that allocates its own ids", "rid", idMapUnknown},
 		{"backend that reads AD attributes", "ad", idMapUnknown},
 	}
 	for _, tc := range cases {
@@ -411,6 +412,38 @@ func TestSambaSectionFlagsRFC2307WithoutPOSIXAttributes(t *testing.T) {
 	}
 	if f.Severity != SevError {
 		t.Errorf("severity = %v, want SevError", f.Severity)
+	}
+}
+
+// smb.conf can join a realm that no SSSD domain serves. Comparing it with the
+// only AD domain in sssd.conf would judge a stack Samba does not use, and would
+// report a divergence the host does not have.
+func TestSambaSectionDoesNotCompareAnotherRealm(t *testing.T) {
+	dir := writeSambaFixture(t, map[string]string{
+		"samba.txt": smbConf("security = ads",
+			"    realm = OTHER.TEST\n"+
+				"    idmap config EXAMPLE : backend = rid\n"+
+				"    idmap config EXAMPLE : range = 100000-199999\n"),
+		"systemd.txt":   sambaWinbindRunning,
+		"rpm.txt":       "samba-winbind-4.19.6-150600.3.1.x86_64\n",
+		"nsswitch.conf": "passwd: files sss\ngroup: files sss\n",
+	})
+
+	var report ReportData
+	analyzeSamba(dir, parseSssdConfig(sambaSSSDConf), &report)
+
+	if report.Samba == nil {
+		t.Fatal("the Samba section was not built")
+	}
+	if report.Samba.IDMap.SambaBackend != "rid" {
+		t.Fatalf("backend = %q, want rid", report.Samba.IDMap.SambaBackend)
+	}
+	if report.Samba.IDMap.Verdict != idMapUnknown {
+		t.Errorf("verdict = %q, want %q (summary: %s)",
+			report.Samba.IDMap.Verdict, idMapUnknown, report.Samba.IDMap.Summary)
+	}
+	if f := sambaFinding(report, "assessment:idmap:backend-divergent"); f != nil {
+		t.Errorf("a realm SSSD does not serve must not be reported as divergent: %+v", f)
 	}
 }
 

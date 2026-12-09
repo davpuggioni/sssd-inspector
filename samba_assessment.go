@@ -26,6 +26,9 @@ import (
 // sambaConfPath is the marker supportconfig writes for the main Samba file.
 const sambaConfPath = "/etc/samba/smb.conf"
 
+// sssdConfSource is the provenance label of a range that comes from sssd.conf.
+const sssdConfSource = "sssd.conf"
+
 // Winbind service states, read from systemd.txt.
 const (
 	winbindRunning      = "running"
@@ -250,8 +253,6 @@ func sambaPackages(dirPath string) (samba, winbind bool) {
 			if strings.HasPrefix(name, "samba-winbind") {
 				winbind = true
 			}
-		case strings.HasPrefix(name, "libwbclient"):
-			samba, winbind = true, true
 		}
 	}
 	return samba, winbind
@@ -418,7 +419,7 @@ func winbindServiceState(dirPath string) (state string, known bool, evidence []s
 	switch {
 	case strings.Contains(lower, "active (running)"), strings.HasSuffix(lower, "activestate=active"):
 		return winbindRunning, true, evidence
-	case strings.Contains(lower, "inactive"), strings.Contains(lower, "failed"), strings.HasSuffix(lower, "activestate=inactive"):
+	case strings.Contains(lower, "inactive"), strings.Contains(lower, "failed"):
 		return winbindStopped, true, evidence
 	}
 	return winbindUnknown, true, evidence
@@ -562,21 +563,34 @@ func sssdADDomains(cfg *ParsedConfig) []*SssdSection {
 	return out
 }
 
-// sssdDomainForSamba picks the SSSD domain the Samba configuration describes:
-// the matching krb5_realm wins, otherwise the only AD domain is used.
+// sssdDomainForSamba picks the SSSD domain the Samba configuration describes.
+// A realm names one domain and matches only it; comparing it with a different
+// domain would judge an identity stack Samba does not use. Without a realm the
+// only AD domain is the only candidate.
 func sssdDomainForSamba(cfg *ParsedConfig, realm string) *SssdSection {
-	var ad []*SssdSection
-	for _, section := range sssdADDomains(cfg) {
-		krb5Realm, _, _ := firstOption(section, "krb5_realm")
-		if realm != "" && strings.EqualFold(strings.TrimSpace(krb5Realm), strings.TrimSpace(realm)) {
-			return section
+	ad := sssdADDomains(cfg)
+	if realm != "" {
+		for _, section := range ad {
+			if sssdDomainIsRealm(section, realm) {
+				return section
+			}
 		}
-		ad = append(ad, section)
+		return nil
 	}
 	if len(ad) == 1 {
 		return ad[0]
 	}
 	return nil
+}
+
+// sssdDomainIsRealm reports whether the domain joins the realm Samba names. The
+// AD provider derives its realm from ad_domain, so a domain that sets only
+// ad_domain still owns that realm.
+func sssdDomainIsRealm(section *SssdSection, realm string) bool {
+	krb5Realm, _, _ := firstOption(section, "krb5_realm")
+	adDomain, _, _ := firstOption(section, "ad_domain")
+	return strings.EqualFold(strings.TrimSpace(krb5Realm), realm) ||
+		strings.EqualFold(strings.TrimSpace(adDomain), realm)
 }
 
 // sssdIDMapInterval returns the domain's uid/gid interval. SSSD defaults are
@@ -651,17 +665,26 @@ func sambaIDMapDelegates(backend string) bool {
 	return backend == "nss" || backend == "sss"
 }
 
-// sambaBackendDiverges reports whether the Samba backend computes its own IDs.
-// idmap_ad reads the POSIX attributes from AD, so it agrees with SSSD only when
-// SSSD reads those same attributes instead of hashing the SID.
-func sambaBackendDiverges(backend string, section *SssdSection) bool {
+// sambaBackendNeedsSSSD reports whether judging the backend means comparing it
+// with an SSSD domain: rid and autorid allocate the ID themselves, idmap_ad
+// reads it from AD, and both agree or disagree only with a known SSSD mapping.
+func sambaBackendNeedsSSSD(backend string) bool {
 	switch backend {
-	case "rid", "autorid":
+	case "rid", "autorid", "ad":
 		return true
-	case "ad":
-		return sssdUsesSIDMapping(section)
 	}
 	return false
+}
+
+// sambaBackendDiverges reports whether the Samba backend gives one identity a
+// different ID from SSSD. idmap_ad reads the POSIX attributes from AD, so it
+// agrees with SSSD only when SSSD reads those same attributes instead of hashing
+// the SID; without a domain there is nothing to compare, so it cannot diverge.
+func sambaBackendDiverges(backend string, section *SssdSection) bool {
+	if !sambaBackendNeedsSSSD(backend) {
+		return false
+	}
+	return backend != "ad" || sssdUsesSIDMapping(section)
 }
 
 // sssdMappingLabel names how SSSD derives the uid/gid, for the finding text.
@@ -709,9 +732,9 @@ func sambaRangeOverlap(a, b IDMapRange) string {
 // (system keytab, secrets and keytab): 'dedicated keytab' writes a private file
 // SSSD never reads, and 'secrets only' (the default) generates none.
 func sambaSyncsSystemKeytab(options map[string]string) bool {
-	sync := strings.TrimSpace(options["sync machine password to keytab"])
+	sync := strings.ToLower(strings.TrimSpace(options["sync machine password to keytab"]))
 	if sync != "" {
-		return !strings.EqualFold(sync, "disabled") && strings.Contains(sync, ":machine_password")
+		return sync != "disabled" && strings.Contains(sync, ":machine_password")
 	}
 	method := strings.ToLower(strings.TrimSpace(options["kerberos method"]))
 	return strings.Contains(method, "system keytab") || strings.Contains(method, "secrets and keytab")
@@ -838,7 +861,7 @@ func assessIDMap(options map[string]string, cfg *ParsedConfig, sa SambaAssessmen
 	if minimum, maximum, ok := sssdIDMapInterval(domain); ok {
 		// The section header is "domain/<name>": the range belongs to <name>.
 		idm.Ranges = append(idm.Ranges, IDMapRange{
-			Source: "sssd.conf", Domain: strings.TrimPrefix(domain.Name, "domain/"), Minimum: minimum, Maximum: maximum,
+			Source: sssdConfSource, Domain: strings.TrimPrefix(domain.Name, "domain/"), Minimum: minimum, Maximum: maximum,
 		})
 	}
 	idm.Ranges = append(idm.Ranges, sambaIDMapRanges(options)...)
@@ -851,12 +874,12 @@ func assessIDMap(options map[string]string, cfg *ParsedConfig, sa SambaAssessmen
 	if sa.Winbind.Configured {
 		var sambaRanges []IDMapRange
 		for _, r := range idm.Ranges {
-			if r.Source != "sssd.conf" {
+			if r.Source != sssdConfSource {
 				sambaRanges = append(sambaRanges, r)
 			}
 		}
 		for _, sssdRange := range idm.Ranges {
-			if sssdRange.Source != "sssd.conf" {
+			if sssdRange.Source != sssdConfSource {
 				continue
 			}
 			for _, sambaRange := range sambaRanges {
@@ -925,15 +948,16 @@ func assessIDMap(options map[string]string, cfg *ParsedConfig, sa SambaAssessmen
 			idm.Verdict = idMapConsistent
 			idm.Summary = "Winbind uses idmap_nss, which resolves SIDs through the NSS stack; nsswitch.conf routes passwd and group to SSSD, so both stacks return the same identity."
 		}
+	case domain == nil && sambaBackendNeedsSSSD(idm.SambaBackend):
+		// Without the SSSD domain Samba joins, the two stacks cannot be
+		// compared: claiming a divergence would describe an identity stack
+		// that may not exist on this host.
+		idm.Verdict = idMapUnknown
+		idm.Summary = fmt.Sprintf("Winbind maps SIDs with its own %s backend, but the smb.conf realm matches no single SSSD AD domain; whether both stacks give one identity the same UID/GID is unverified.", idm.SambaBackend)
 	case sambaBackendDiverges(idm.SambaBackend, domain):
 		idm.Verdict = idMapDivergent
 		idm.Summary = fmt.Sprintf("Winbind maps SIDs with its own %s backend while SSSD maps them %s, so the same AD user receives two different UIDs/GIDs; whichever stack answers the lookup wins, and file ownership depends on it.",
 			idm.SambaBackend, sssdMappingLabel(domain))
-	case idm.SambaBackend == "ad" && domain == nil:
-		// idmap_ad and SSSD both read the POSIX attributes from AD, so they
-		// agree only while we know which SSSD domain to compare with.
-		idm.Verdict = idMapUnknown
-		idm.Summary = "Winbind uses idmap_ad, but the smb.conf realm matches no single SSSD AD domain; whether both stacks read the same POSIX attributes is unverified."
 	case len(idm.Overlaps) > 0 || len(idm.SambaOverlaps) > 0:
 		idm.Verdict = idMapRangeOverlap
 		var summaries []string
