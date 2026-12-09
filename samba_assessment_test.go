@@ -1,0 +1,390 @@
+// samba_assessment_test.go
+//
+// Regression tests for the Samba/winbind section: the smb.conf reader, the
+// winbind wiring, and the ID-map verdicts against the matching SSSD domain.
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"sssd-inspector/config"
+	"sssd-inspector/constants"
+)
+
+// sambaSSSDConf is an AD domain with a bounded uid/gid interval, so the Samba
+// ranges can be compared with it.
+const sambaSSSDConf = `[sssd]
+services = nss, pam
+domains = example.test
+
+[domain/example.test]
+id_provider = ad
+ad_domain = example.test
+krb5_realm = EXAMPLE.TEST
+ldap_id_mapping = true
+min_id = 10000
+max_id = 60000
+`
+
+// sambaWinbindRunning is the systemctl block for a running winbindd.
+const sambaWinbindRunning = "#==[ Command ]==#\n# systemctl status winbind.service\n" +
+	"● winbind.service - Samba Winbind Daemon\n" +
+	"     Loaded: loaded (/usr/lib/systemd/system/winbind.service; enabled)\n" +
+	"     Active: active (running) since Wed 2026-09-18 09:50:00 UTC; 13min ago\n"
+
+// writeSambaFixture writes the bundle and clears the file cache, so a previous
+// test's reads cannot answer for this directory.
+func writeSambaFixture(t *testing.T, files map[string]string) string {
+	t.Helper()
+	dir := t.TempDir()
+	globalFileCache.Clear()
+	for name, body := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatalf("write %s: %v", name, err)
+		}
+	}
+	return dir
+}
+
+// smbConf wraps smb.conf the way supportconfig writes it into samba.txt.
+func smbConf(header, extra string) string {
+	return "#==[ Configuration File ]===========================#\n" +
+		"# /etc/samba/smb.conf\n" +
+		"[global]\n" +
+		"    workgroup = EXAMPLE\n" +
+		"    realm = EXAMPLE.TEST\n" +
+		"    " + header + "\n" +
+		"    server role = member server\n" +
+		extra
+}
+
+// sambaFinding returns the finding with the given rule ID, or nil.
+func sambaFinding(report ReportData, ruleID string) *ConfigFinding {
+	for i := range report.ConfigFindings {
+		if report.ConfigFindings[i].RuleID == ruleID {
+			return &report.ConfigFindings[i]
+		}
+	}
+	return nil
+}
+
+// countSambaFindings counts the findings of this section by rule prefix.
+func countSambaFindings(report ReportData) int {
+	count := 0
+	for _, f := range report.ConfigFindings {
+		if strings.HasPrefix(f.RuleID, "assessment:winbind:") || strings.HasPrefix(f.RuleID, "assessment:idmap:") {
+			count++
+		}
+	}
+	return count
+}
+
+func TestSambaSectionFlagsADivergentIDMapBackend(t *testing.T) {
+	dir := writeSambaFixture(t, map[string]string{
+		"samba.txt": smbConf("security = ads",
+			"    idmap config EXAMPLE : backend = rid\n"+
+				"    idmap config EXAMPLE : range = 100000-199999\n"),
+		"systemd.txt":   sambaWinbindRunning,
+		"rpm.txt":       "samba-winbind-4.19.6-150600.3.1.x86_64\n",
+		"nsswitch.conf": "passwd: files sss\ngroup: files sss\n",
+	})
+
+	var report ReportData
+	analyzeSamba(dir, parseSssdConfig(sambaSSSDConf), &report)
+
+	if report.Samba == nil {
+		t.Fatal("the Samba section was not built")
+	}
+	if report.Samba.Status != sambaConfigured {
+		t.Errorf("status = %q, want %q", report.Samba.Status, sambaConfigured)
+	}
+	if report.Samba.IDMap.Verdict != idMapDivergent {
+		t.Fatalf("verdict = %q, want %q (summary: %s)", report.Samba.IDMap.Verdict, idMapDivergent, report.Samba.IDMap.Summary)
+	}
+	// The header string and the section must agree: the legacy detector reads
+	// the Active line on its own line and used to miss this unit.
+	if report.WinbindService != "Running" {
+		t.Errorf("winbind_service = %q, want Running", report.WinbindService)
+	}
+	f := sambaFinding(report, "assessment:idmap:backend-divergent")
+	if f == nil {
+		t.Fatalf("backend-divergent did not fire: %+v", report.ConfigFindings)
+	}
+	if f.Severity != SevError {
+		t.Errorf("severity = %v, want SevError", f.Severity)
+	}
+	if !strings.Contains(f.Evidence, "sssd.conf") {
+		t.Errorf("evidence must name the SSSD interval, got %q", f.Evidence)
+	}
+}
+
+func TestSambaSectionFlagsAnOverlappingIDMapRange(t *testing.T) {
+	dir := writeSambaFixture(t, map[string]string{
+		"samba.txt": smbConf("security = ads",
+			"    kerberos method = secrets and keytab\n"+
+				"    idmap config * : backend = tdb\n"+
+				"    idmap config * : range = 3000-7999\n"+
+				"    idmap config EXAMPLE : backend = tdb\n"+
+				"    idmap config EXAMPLE : range = 15000-30000\n"),
+		"systemd.txt":   sambaWinbindRunning,
+		"rpm.txt":       "samba-winbind-4.19.6-150600.3.1.x86_64\n",
+		"nsswitch.conf": "passwd: files sss\ngroup: files sss\n",
+	})
+
+	var report ReportData
+	analyzeSamba(dir, parseSssdConfig(sambaSSSDConf), &report)
+
+	if report.Samba == nil {
+		t.Fatal("the Samba section was not built")
+	}
+	if report.Samba.IDMap.Verdict != idMapRangeOverlap {
+		t.Fatalf("verdict = %q, want %q (summary: %s)", report.Samba.IDMap.Verdict, idMapRangeOverlap, report.Samba.IDMap.Summary)
+	}
+	if len(report.Samba.IDMap.Overlaps) != 1 {
+		t.Errorf("overlaps = %v, want one", report.Samba.IDMap.Overlaps)
+	}
+	if f := sambaFinding(report, "assessment:idmap:range-overlap"); f == nil || f.Severity != SevError {
+		t.Fatalf("range-overlap did not fire at error severity: %+v", report.ConfigFindings)
+	}
+	// A tdb range is not judged as a divergent backend: the overlap is the
+	// defect the scenario proves.
+	if sambaFinding(report, "assessment:idmap:backend-divergent") != nil {
+		t.Error("backend-divergent must not fire for a tdb range alone")
+	}
+}
+
+func TestSambaSectionFlagsDualResolution(t *testing.T) {
+	dir := writeSambaFixture(t, map[string]string{
+		"nsswitch.conf": "passwd: files sss winbind\ngroup: files sss winbind\n",
+		"rpm.txt":       "samba-winbind-4.19.6-150600.3.1.x86_64\n",
+	})
+
+	var report ReportData
+	analyzeSamba(dir, parseSssdConfig(sambaSSSDConf), &report)
+
+	if report.Samba == nil {
+		t.Fatal("winbind in NSS must build the section even without smb.conf")
+	}
+	if !report.Samba.Winbind.DualResolution {
+		t.Fatal("sss and winbind on one nsswitch database is dual resolution")
+	}
+	if report.Samba.Status != sambaNotCollected {
+		t.Errorf("status = %q, want %q", report.Samba.Status, sambaNotCollected)
+	}
+	if report.Samba.IDMap.Verdict != idMapUnknown {
+		t.Errorf("verdict = %q, want %q without smb.conf", report.Samba.IDMap.Verdict, idMapUnknown)
+	}
+	f := sambaFinding(report, "assessment:winbind:dual-resolution")
+	if f == nil || f.Severity != SevError {
+		t.Fatalf("dual-resolution did not fire at error severity: %+v", report.ConfigFindings)
+	}
+}
+
+func TestSambaSectionFlagsAMissingIDMapSSSPackage(t *testing.T) {
+	dir := writeSambaFixture(t, map[string]string{
+		"samba.txt": smbConf("security = ads",
+			"    idmap config EXAMPLE : backend = sss\n"+
+				"    idmap config EXAMPLE : range = 200000-2000200000\n"),
+		"systemd.txt":   sambaWinbindRunning,
+		"rpm.txt":       "samba-winbind-4.19.6-150600.3.1.x86_64\n",
+		"nsswitch.conf": "passwd: files sss\ngroup: files sss\n",
+	})
+
+	var report ReportData
+	analyzeSamba(dir, parseSssdConfig(sambaSSSDConf), &report)
+
+	if report.Samba == nil {
+		t.Fatal("the Samba section was not built")
+	}
+	if report.Samba.IDMap.IDMapSSSPackage != idMapPackageMissing {
+		t.Fatalf("idmap_sss package = %q, want %q", report.Samba.IDMap.IDMapSSSPackage, idMapPackageMissing)
+	}
+	if report.Samba.IDMap.Verdict != idMapUnknown {
+		t.Errorf("verdict = %q, want %q: the backend cannot load", report.Samba.IDMap.Verdict, idMapUnknown)
+	}
+	if f := sambaFinding(report, "assessment:idmap:sss-package-missing"); f == nil || f.Severity != SevError {
+		t.Fatalf("sss-package-missing did not fire at error severity: %+v", report.ConfigFindings)
+	}
+}
+
+func TestSambaSectionFlagsAnUnsyncedMachineAccount(t *testing.T) {
+	dir := writeSambaFixture(t, map[string]string{
+		"samba.txt": smbConf("security = ads",
+			"    idmap config EXAMPLE : backend = sss\n"+
+				"    idmap config EXAMPLE : range = 200000-2000200000\n"),
+		"systemd.txt":   sambaWinbindRunning,
+		"rpm.txt":       "samba-winbind-4.19.6-150600.3.1.x86_64\nsssd-winbind-idmap-2.9.5-150500.4.3.1.x86_64\n",
+		"nsswitch.conf": "passwd: files sss\ngroup: files sss\n",
+	})
+
+	var report ReportData
+	analyzeSamba(dir, parseSssdConfig(sambaSSSDConf), &report)
+
+	if report.Samba == nil {
+		t.Fatal("the Samba section was not built")
+	}
+	if report.Samba.Winbind.MachineAccountSync != machineAccountSyncNone {
+		t.Fatalf("machine account sync = %q, want %q", report.Samba.Winbind.MachineAccountSync, machineAccountSyncNone)
+	}
+	f := sambaFinding(report, "assessment:winbind:machine-password-rotation")
+	if f == nil {
+		t.Fatalf("machine-password-rotation did not fire: %+v", report.ConfigFindings)
+	}
+	if f.Severity != SevWarning {
+		t.Errorf("severity = %v, want SevWarning", f.Severity)
+	}
+}
+
+func TestSambaSectionFlagsSMBDWithoutWinbind(t *testing.T) {
+	dir := writeSambaFixture(t, map[string]string{
+		"samba.txt":     smbConf("security = ads", ""),
+		"rpm.txt":       "samba-4.19.6-150600.3.1.x86_64\n",
+		"nsswitch.conf": "passwd: files sss\ngroup: files sss\n",
+	})
+
+	var report ReportData
+	analyzeSamba(dir, parseSssdConfig(sambaSSSDConf), &report)
+
+	f := sambaFinding(report, "assessment:winbind:smbd-without-winbind")
+	if f == nil {
+		t.Fatalf("smbd-without-winbind did not fire: %+v", report.ConfigFindings)
+	}
+	if f.Severity != SevWarning {
+		t.Errorf("severity = %v, want SevWarning", f.Severity)
+	}
+}
+
+func TestSambaSectionLeavesAPlainSambaServerAlone(t *testing.T) {
+	dir := writeSambaFixture(t, map[string]string{
+		"samba.txt": smbConf("security = user", "    [share]\n    path = /srv/share\n"),
+		"rpm.txt":   "samba-4.19.6-150600.3.1.x86_64\n",
+	})
+
+	var report ReportData
+	analyzeSamba(dir, parseSssdConfig(sambaSSSDConf), &report)
+
+	if report.Samba == nil {
+		t.Fatal("smb.conf was collected, so the section must exist")
+	}
+	if report.Samba.Status != sambaNotConfigured {
+		t.Errorf("status = %q, want %q", report.Samba.Status, sambaNotConfigured)
+	}
+	if got := countSambaFindings(report); got != 0 {
+		t.Fatalf("a standalone Samba server produced %d Samba findings: %+v", got, report.ConfigFindings)
+	}
+}
+
+func TestSambaSectionStaysAbsentOnAPureSSSDHost(t *testing.T) {
+	dir := writeSambaFixture(t, map[string]string{
+		"nsswitch.conf": "passwd: files sss\ngroup: files sss\n",
+		"rpm.txt":       "sssd-2.9.5-150500.4.3.1.x86_64\nsssd-ad-2.9.5-150500.4.3.1.x86_64\n",
+	})
+
+	var report ReportData
+	analyzeSamba(dir, parseSssdConfig(sambaSSSDConf), &report)
+
+	if report.Samba != nil {
+		t.Fatalf("a pure SSSD host must not gain the Samba section: %+v", report.Samba)
+	}
+	if got := countSambaFindings(report); got != 0 {
+		t.Fatalf("a pure SSSD host produced %d Samba findings", got)
+	}
+}
+
+// Without sssd.conf there is no domain to compare with. The section must still
+// judge what Samba does on its own, and must not dereference a missing domain.
+func TestSambaSectionJudgesAMappingWithoutSSSDConfig(t *testing.T) {
+	cases := []struct {
+		name    string
+		backend string
+		verdict string
+	}{
+		{"backend that allocates its own ids", "rid", idMapDivergent},
+		{"backend that reads AD attributes", "ad", idMapUnknown},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := writeSambaFixture(t, map[string]string{
+				"samba.txt": smbConf("security = ads",
+					"    idmap config EXAMPLE : backend = "+tc.backend+"\n"+
+						"    idmap config EXAMPLE : range = 100000-199999\n"),
+				"systemd.txt": sambaWinbindRunning,
+				"rpm.txt":     "samba-winbind-4.19.6-150600.3.1.x86_64\n",
+			})
+
+			var report ReportData
+			analyzeSamba(dir, nil, &report)
+
+			if report.Samba == nil {
+				t.Fatal("the Samba section was not built")
+			}
+			if report.Samba.IDMap.Verdict != tc.verdict {
+				t.Errorf("verdict = %q, want %q (summary: %s)",
+					report.Samba.IDMap.Verdict, tc.verdict, report.Samba.IDMap.Summary)
+			}
+		})
+	}
+}
+
+func TestSambaSectionReadsSMBConfFromEtcTxt(t *testing.T) {
+	dir := writeSambaFixture(t, map[string]string{
+		"etc.txt": smbConf("security = ads",
+			"    idmap config EXAMPLE : backend = rid\n"+
+				"    idmap config EXAMPLE : range = 100000-199999\n"),
+		"systemd.txt": sambaWinbindRunning,
+		"rpm.txt":     "samba-winbind-4.19.6-150600.3.1.x86_64\n",
+	})
+
+	var report ReportData
+	analyzeSamba(dir, parseSssdConfig(sambaSSSDConf), &report)
+
+	if report.Samba == nil || !report.Samba.Collected {
+		t.Fatal("smb.conf inside etc.txt was not read")
+	}
+	if report.Samba.Source != "etc.txt" {
+		t.Errorf("source = %q, want etc.txt", report.Samba.Source)
+	}
+}
+
+func TestSambaTXTIsARelevantFile(t *testing.T) {
+	found := false
+	for _, name := range constants.RelevantFiles() {
+		if name == constants.SambaTXT {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("%s is not in constants.RelevantFiles()", constants.SambaTXT)
+	}
+	found = false
+	for _, name := range config.DefaultConfig().Files.RelevantFiles {
+		if name == constants.SambaTXT {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("%s is not in the default config relevant files", constants.SambaTXT)
+	}
+}
+
+func TestSambaSectionAppearsInTheTextReport(t *testing.T) {
+	dir := writeSambaFixture(t, map[string]string{
+		"samba.txt":   smbConf("security = ads", ""),
+		"systemd.txt": sambaWinbindRunning,
+		"rpm.txt":     "samba-winbind-4.19.6-150600.3.1.x86_64\n",
+	})
+
+	var report ReportData
+	analyzeSamba(dir, parseSssdConfig(sambaSSSDConf), &report)
+
+	text := buildTextReport(report)
+	if !strings.Contains(text, "SAMBA / WINBIND IDENTITY STACK") {
+		t.Fatal("the TXT report does not name the Samba section")
+	}
+	if !strings.Contains(text, "ID map verdict:") {
+		t.Fatal("the TXT report does not state the ID-map verdict")
+	}
+}

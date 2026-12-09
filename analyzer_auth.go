@@ -132,13 +132,7 @@ func analyzePAM(dirPath string, report *ReportData) {
 }
 
 func analyzeNSSwitch(dirPath string, report *ReportData) {
-	nssContent := readFileSafe(dirPath, "nsswitch.conf")
-	if nssContent == "" {
-		nssContent = extractSection(dirPath, "etc.txt", "# /etc/nsswitch.conf")
-	}
-	if nssContent == "" {
-		nssContent = extractSection(dirPath, "sssd.txt", "# /etc/nsswitch.conf")
-	}
+	nssContent := readNSSwitchContent(dirPath)
 
 	if nssContent != "" {
 		hasPasswd, hasGroup := false, false

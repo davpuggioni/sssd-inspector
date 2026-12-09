@@ -115,6 +115,18 @@ func buildTextReport(report ReportData) string {
 	sb.WriteString(fmt.Sprintf("[+] SSSD Use FQDN:     %v\n", report.UseFQDNSet))
 	sb.WriteString(fmt.Sprintf("[!] SSSD Enumerate:    %v\n", report.EnumerateIssue))
 
+	// Samba and winbind next to SSSD. The section exists only when the bundle
+	// shows smb.conf or a winbind stack, so a pure SSSD host gets no headers.
+	if report.Samba != nil {
+		sb.WriteString(strings.Repeat("=", 60) + "\n")
+		sb.WriteString("              SAMBA / WINBIND IDENTITY STACK\n")
+		sb.WriteString(strings.Repeat("=", 60) + "\n")
+		for _, line := range sambaReportLines(*report.Samba) {
+			sb.WriteString(line + "\n")
+		}
+		sb.WriteString(strings.Repeat("-", 60) + "\n")
+	}
+
 	sb.WriteString(strings.Repeat("=", 60) + "\n")
 	sb.WriteString("                  INSTALLED SSSD PACKAGES\n")
 	sb.WriteString(strings.Repeat("=", 60) + "\n")

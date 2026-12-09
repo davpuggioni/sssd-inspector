@@ -169,12 +169,15 @@ func analyzeData(ctx context.Context, dirPath string, anonymize bool, progressFu
 	if sssdConfContent == "" {
 		sssdConfContent = extractSection(dirPath, "sssd.txt", "# /etc/sssd/sssd.conf")
 	}
+	// cfg is kept for the Samba/winbind section: it compares the idmap options
+	// of smb.conf with the SSSD domain they must agree with.
+	var cfg *ParsedConfig
 	if sssdConfContent != "" {
 		report.SssdConfigFound = true
 		report.SSSDConfigSnippet = sssdConfContent
 		// Phase A: real INI parser + typed AD option validator (replaces the fragile
 		// substring-based legacy scanning in analyzeSSSDConfig.
-		cfg := parseSssdConfig(sssdConfContent)
+		cfg = parseSssdConfig(sssdConfContent)
 		validateDuplicateKeys(cfg, &report)        // duplicate keys apply to the whole config
 		validateDomainStructure(cfg, &report)      // mandatory id_provider + no inherit_from in domains
 		validateADConfig(cfg, &report)             // AD-specific typed-option checks
@@ -186,6 +189,11 @@ func analyzeData(ctx context.Context, dirPath string, anonymize bool, progressFu
 	} else {
 		report.Problems = append(report.Problems, "sssd.conf or SSSD configuration block not found in the supportconfig.")
 	}
+
+	// Samba and winbind on the same host: what smb.conf declares and whether its
+	// idmap backend can disagree with SSSD about one AD identity. Runs without
+	// sssd.conf too, because the winbind wiring is a host fact.
+	analyzeSamba(dirPath, cfg, &report)
 
 	if report.SssdService != "Running" {
 		// Only report as a problem when systemd.txt was actually collected.

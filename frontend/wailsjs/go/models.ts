@@ -96,6 +96,144 @@ export namespace main {
 		    return a;
 		}
 	}
+	export class IDMapRange {
+	    source: string;
+	    domain?: string;
+	    minimum: number;
+	    maximum: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new IDMapRange(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.source = source["source"];
+	        this.domain = source["domain"];
+	        this.minimum = source["minimum"];
+	        this.maximum = source["maximum"];
+	    }
+	}
+	export class IDMapAssessment {
+	    samba_backend?: string;
+	    ranges?: IDMapRange[];
+	    overlaps?: string[];
+	    samba_overlaps?: string[];
+	    idmap_sss_package?: string;
+	    sss_backend_without_mapping?: boolean;
+	    rfc2307_without_attrs?: boolean;
+	    verdict: string;
+	    summary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new IDMapAssessment(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.samba_backend = source["samba_backend"];
+	        this.ranges = this.convertValues(source["ranges"], IDMapRange);
+	        this.overlaps = source["overlaps"];
+	        this.samba_overlaps = source["samba_overlaps"];
+	        this.idmap_sss_package = source["idmap_sss_package"];
+	        this.sss_backend_without_mapping = source["sss_backend_without_mapping"];
+	        this.rfc2307_without_attrs = source["rfc2307_without_attrs"];
+	        this.verdict = source["verdict"];
+	        this.summary = source["summary"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class WinbindAssessment {
+	    service: string;
+	    nss_databases?: string[];
+	    pam_services?: string[];
+	    dual_resolution: boolean;
+	    configured: boolean;
+	    machine_account_sync?: string;
+	    evidence?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new WinbindAssessment(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.service = source["service"];
+	        this.nss_databases = source["nss_databases"];
+	        this.pam_services = source["pam_services"];
+	        this.dual_resolution = source["dual_resolution"];
+	        this.configured = source["configured"];
+	        this.machine_account_sync = source["machine_account_sync"];
+	        this.evidence = source["evidence"];
+	    }
+	}
+	export class SambaAssessment {
+	    collected: boolean;
+	    installed: boolean;
+	    status: string;
+	    source?: string;
+	    workgroup?: string;
+	    realm?: string;
+	    security?: string;
+	    server_role?: string;
+	    winbind: WinbindAssessment;
+	    idmap: IDMapAssessment;
+	    summary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SambaAssessment(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.collected = source["collected"];
+	        this.installed = source["installed"];
+	        this.status = source["status"];
+	        this.source = source["source"];
+	        this.workgroup = source["workgroup"];
+	        this.realm = source["realm"];
+	        this.security = source["security"];
+	        this.server_role = source["server_role"];
+	        this.winbind = this.convertValues(source["winbind"], WinbindAssessment);
+	        this.idmap = this.convertValues(source["idmap"], IDMapAssessment);
+	        this.summary = source["summary"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class GraphEdge {
 	    from: string;
 	    to: string;
@@ -480,6 +618,7 @@ export namespace main {
 	    temporal_clusters?: TemporalCluster[];
 	    kb_suggestions?: KBSuggestion[];
 	    graph: CorrelationGraph;
+	    samba?: SambaAssessment;
 	
 	    static createFrom(source: any = {}) {
 	        return new ReportData(source);
@@ -534,6 +673,7 @@ export namespace main {
 	        this.temporal_clusters = this.convertValues(source["temporal_clusters"], TemporalCluster);
 	        this.kb_suggestions = this.convertValues(source["kb_suggestions"], KBSuggestion);
 	        this.graph = this.convertValues(source["graph"], CorrelationGraph);
+	        this.samba = this.convertValues(source["samba"], SambaAssessment);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -812,6 +952,8 @@ export namespace main {
 	
 	
 	
+	
+	
 	export class RuleDocument {
 	    path: string;
 	    scope: string;
@@ -915,6 +1057,7 @@ export namespace main {
 	}
 	
 	
+	
 	export class SessionState {
 	    version: number;
 	    saved_at: string;
@@ -951,6 +1094,7 @@ export namespace main {
 		    return a;
 		}
 	}
+	
 	
 	
 	

@@ -17,6 +17,48 @@ function badgeFor(status: string) {
   return { text: badge.textContent, modifier: badge.className };
 }
 
+describe('SystemInfoTable — Samba/winbind section', () => {
+  it('renders the section when the report carries it', () => {
+    const report = makeReport();
+    // The section exists only when the Go analysis built one: the table must
+    // show what was found, and stay silent when nothing was.
+    report.samba = {
+      collected: true,
+      installed: true,
+      status: 'configured',
+      security: 'ads',
+      realm: 'EXAMPLE.TEST',
+      workgroup: 'EXAMPLE',
+      winbind: {
+        service: 'running',
+        service_known: true,
+        nss_databases: ['passwd'],
+        pam_services: [],
+        dual_resolution: false,
+        configured: true,
+        machine_account_sync: 'keytab',
+      },
+      idmap: {
+        verdict: 'range_overlap',
+        summary: 'The SSSD uid/gid interval overlaps a Samba idmap range.',
+        ranges: [{ source: 'smb.conf', domain: 'EXAMPLE', minimum: 15000, maximum: 30000 }],
+      },
+      summary: 'smb.conf is collected.',
+    } as never;
+
+    render(<SystemInfoTable report={report as never} />);
+
+    expect(screen.getByText('Samba / Winbind Identity Stack')).toBeTruthy();
+    expect(screen.getByText('ID Map Verdict').closest('tr')?.textContent).toContain('range_overlap');
+    expect(screen.getByText('ID Ranges').closest('tr')?.textContent).toContain('15000-30000');
+  });
+
+  it('leaves a pure SSSD report without the section', () => {
+    render(<SystemInfoTable report={makeReport() as never} />);
+    expect(screen.queryByText('Samba / Winbind Identity Stack')).toBeNull();
+  });
+});
+
 describe('SystemInfoTable — hosts file status', () => {
   it('reports a collected, parsable file as present', () => {
     expect(badgeFor('present').text).toBe('Present');

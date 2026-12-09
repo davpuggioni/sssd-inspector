@@ -1,0 +1,18 @@
+id: samba-idmap-divergent
+title: Samba e SSSD mappano lo stesso dominio in due spazi ID diversi
+notes: 'Difetto iniettato: smb.conf mappa EXAMPLE con il backend rid (range 150000-199999) mentre SSSD mappa lo stesso dominio in modo algoritmico da ldap_id_mapping = true (min_id/max_id 10000-60000). Un utente AD riceve due UID diversi a seconda di quale stack risponde; il range Samba non si sovrappone a quello SSSD, quindi manca anche il finding di overlap.'
+findings:
+  - rule_id: assessment:idmap:backend-divergent
+    severity: error
+    min_count: 1
+must_not_fire:
+  - assessment:idmap:range-overlap
+  - assessment:winbind:dual-resolution
+  - assessment:winbind:smbd-without-winbind
+  - assessment:winbind:machine-password-rotation
+  - assessment:idmap:sss-package-missing
+graph_node_kinds:
+  - entity=3
+  - finding=1
+graph_edge_shapes:
+  - entity_to_entity:entity->entity=3

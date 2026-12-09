@@ -515,8 +515,41 @@ type ReportData struct {
     Warnings          []string       `json:"warnings"`
     MatchedTIDs       []TIDArticle   `json:"matched_tids"`
     Timeline          []TimelineEvent `json:"timeline"`
+
+    // Samba/winbind next to SSSD; nil when the bundle shows neither smb.conf
+    // nor a winbind stack, so a pure SSSD report carries no section.
+    Samba             *SambaAssessment `json:"samba,omitempty"`
 }
 ```
+
+### SambaAssessment
+
+What `smb.conf` declares, where winbind is wired, and whether the two identity
+stacks agree on one AD identity:
+
+```go
+type SambaAssessment struct {
+    Collected  bool              `json:"collected"`
+    Installed  bool              `json:"installed"`
+    Status     string            `json:"status"` // configured | not_configured | not_collected
+    Source     string            `json:"source,omitempty"` // samba.txt | etc.txt | smb.conf
+    Workgroup  string            `json:"workgroup,omitempty"`
+    Realm      string            `json:"realm,omitempty"`
+    Security   string            `json:"security,omitempty"`
+    ServerRole string            `json:"server_role,omitempty"`
+    Winbind    WinbindAssessment `json:"winbind"`
+    IDMap      IDMapAssessment   `json:"idmap"`
+    Summary    string            `json:"summary"`
+}
+```
+
+`WinbindAssessment` records `service` (running / stopped / not_installed /
+unknown), the `nss_databases` and `pam_services` that name winbind,
+`dual_resolution`, `configured` and `machine_account_sync`. `IDMapAssessment`
+records the Samba `backend`, every `ranges` interval with its source, the
+`overlaps` and `samba_overlaps` the verdict was computed from, the
+`idmap_sss_package` state, and a `verdict` (consistent / divergent /
+range_overlap / unknown) with its `summary`.
 
 ### SSSDLogError
 

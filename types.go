@@ -178,6 +178,11 @@ type ReportData struct {
 
 	// Phase 4: interactive correlation graph (built after PII scrubbing)
 	Graph CorrelationGraph `json:"graph"`
+
+	// Samba/winbind next to SSSD, and the ID space the two stacks share.
+	// Nil when the bundle shows neither smb.conf nor a winbind stack, so a
+	// pure SSSD host gains no section.
+	Samba *SambaAssessment `json:"samba,omitempty"`
 }
 
 // Diagnostic records a non-fatal problem encountered while loading

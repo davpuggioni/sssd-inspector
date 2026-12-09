@@ -41,6 +41,68 @@ function HostsStatusBadge({ status }: { status: string }) {
   return <span className="status-badge success">Present</span>;
 }
 
+// SambaRows renders the Samba/winbind section. It exists only when the Go
+// report carries it, so a pure SSSD host keeps the table it had before.
+function SambaRows({ samba }: { samba: NonNullable<ReportData['samba']> }) {
+  const winbind = samba.winbind;
+  const idmap = samba.idmap;
+  const modes = [
+    winbind.nss_databases && winbind.nss_databases.length > 0
+      ? `NSS: ${listOf(winbind.nss_databases).join(', ')}`
+      : '',
+    winbind.pam_services && winbind.pam_services.length > 0
+      ? `PAM: ${listOf(winbind.pam_services).map((name) => `pam.d/${name}`).join(', ')}`
+      : '',
+  ].filter(Boolean);
+
+  return (
+    <>
+      <tr>
+        <td colSpan={2} className="section-title">Samba / Winbind Identity Stack</td>
+      </tr>
+      <tr>
+        <th>smb.conf</th>
+        <td>
+          {samba.status}
+          {samba.collected
+            ? ` (security: ${samba.security || 'default'} / realm: ${samba.realm || 'not set'} / workgroup: ${samba.workgroup || 'not set'})`
+            : ''}
+        </td>
+      </tr>
+      <tr>
+        <th>Winbind Service</th>
+        <td>
+          {winbind.service}
+          {winbind.dual_resolution ? (
+            <> <span className="status-badge error">Dual resolution</span></>
+          ) : null}
+        </td>
+      </tr>
+      <tr><th>Winbind Wiring</th><td>{modes.length > 0 ? modes.join(' · ') : 'Not wired into NSS or PAM'}</td></tr>
+      {winbind.machine_account_sync ? (
+        <tr><th>Machine Account Sync</th><td>{winbind.machine_account_sync}</td></tr>
+      ) : null}
+      <tr>
+        <th>ID Map Verdict</th>
+        <td>{idmap.verdict}{idmap.samba_backend ? ` (backend: ${idmap.samba_backend})` : ''}</td>
+      </tr>
+      {idmap.ranges && idmap.ranges.length > 0 ? (
+        <tr>
+          <th>ID Ranges</th>
+          <td>
+            {listOf(idmap.ranges).map((range, index) => (
+              <div key={`${index}-${range.source}-${range.domain ?? '*'}`}>
+                {range.source} {range.domain || '*'}: {range.minimum}-{range.maximum}
+              </div>
+            ))}
+          </td>
+        </tr>
+      ) : null}
+      <tr><td colSpan={2}>{samba.summary}</td></tr>
+    </>
+  );
+}
+
 export interface SystemInfoTableProps {
   report: ReportData;
 }
@@ -103,6 +165,8 @@ export function SystemInfoTable({ report }: SystemInfoTableProps) {
         {report.catalog_provenance ? (
           <tr><th>Option Catalog</th><td>{report.catalog_provenance}</td></tr>
         ) : null}
+
+        {report.samba ? <SambaRows samba={report.samba} /> : null}
 
         <tr>
           <td colSpan={2} className="section-title">Configuration Files</td>

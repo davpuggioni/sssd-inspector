@@ -54,6 +54,7 @@ files:
     - "network.txt"
     - "ntp.txt"
     - "pam.txt"
+    - "samba.txt"
     - "fs-diskio.txt"
     - "storage.txt"
     - "security-apparmor.txt"

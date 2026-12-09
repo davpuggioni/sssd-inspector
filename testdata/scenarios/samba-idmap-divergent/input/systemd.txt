@@ -1,0 +1,10 @@
+#==[ Command ]==#
+# systemctl status sssd.service
+● sssd.service - System Security Services Daemon
+     Loaded: loaded (/usr/lib/systemd/system/sssd.service; enabled; preset: enabled)
+     Active: active (running) since Wed 2026-09-18 09:55:00 UTC; 8min ago
+#==[ Command ]==#
+# systemctl status winbind.service
+● winbind.service - Samba Winbind Daemon
+     Loaded: loaded (/usr/lib/systemd/system/winbind.service; enabled; preset: enabled)
+     Active: active (running) since Wed 2026-09-18 09:50:00 UTC; 13min ago

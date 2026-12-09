@@ -141,6 +141,7 @@ const (
 	NetworkTXT          = "network.txt"
 	NTPTXT              = "ntp.txt"
 	PAMTXT              = "pam.txt"
+	SambaTXT            = "samba.txt"
 	FSDiskIO_TXT        = "fs-diskio.txt"
 	StorageTXT          = "storage.txt"
 	SecurityAppArmorTXT = "security-apparmor.txt"
@@ -322,7 +323,7 @@ func RelevantFiles() []string {
 		NSSwitchConf, HostsFile, NSCDConf, SSSDConf,
 		SystemdTXT, BasicEnvTXT, UpdatesTXT,
 		Y2LogTXT, SSSDTXT, RPMTXT, ETCTXT,
-		NetworkTXT, NTPTXT, PAMTXT, FSDiskIO_TXT,
+		NetworkTXT, NTPTXT, PAMTXT, SambaTXT, FSDiskIO_TXT,
 		StorageTXT, SecurityAppArmorTXT, SecuritySELinuxTXT,
 		MemoryTXT, SARTXT, MessagesFile, MessagesTXT, BootTXT,
 	}

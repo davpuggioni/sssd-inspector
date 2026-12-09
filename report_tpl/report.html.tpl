@@ -251,6 +251,20 @@
 		<tr><th>Use Fully Qualified Names</th><td>{{.UseFQDNSet}}</td></tr>
 		<tr><th>Enumerate Set to True</th><td>{{if .EnumerateIssue}}<span class="fail">Yes (Performance Risk)</span>{{else}}<span class="success">No</span>{{end}}</td></tr>
 
+		{{if .Samba}}
+		<tr><td colspan="2" class="section-title">Samba / Winbind Identity Stack</td></tr>
+		<tr><th>smb.conf</th><td>{{.Samba.Status}}{{if .Samba.Collected}} (security: {{.Samba.Security}} / realm: {{.Samba.Realm}} / workgroup: {{.Samba.Workgroup}}){{end}}</td></tr>
+		<tr><th>Winbind Service</th><td>{{.Samba.Winbind.Service}}{{if .Samba.Winbind.DualResolution}} <span class="fail">Dual resolution: sss and winbind answer the same lookup</span>{{end}}</td></tr>
+		{{if .Samba.Winbind.NSSDatabases}}<tr><th>Winbind in NSS</th><td>{{range .Samba.Winbind.NSSDatabases}}{{.}} {{end}}</td></tr>{{end}}
+		{{if .Samba.Winbind.PAMServices}}<tr><th>Winbind in PAM</th><td>{{range .Samba.Winbind.PAMServices}}pam.d/{{.}} {{end}}</td></tr>{{end}}
+		{{if .Samba.Winbind.MachineAccountSync}}<tr><th>Machine Account Sync</th><td>{{.Samba.Winbind.MachineAccountSync}}</td></tr>{{end}}
+		<tr><th>ID Map Verdict</th><td>{{.Samba.IDMap.Verdict}}{{if .Samba.IDMap.SambaBackend}} (backend: {{.Samba.IDMap.SambaBackend}}){{end}}</td></tr>
+		{{if .Samba.IDMap.Ranges}}
+		<tr><th>ID Ranges</th><td>{{range .Samba.IDMap.Ranges}}{{.Source}} {{.Domain}}: {{.Minimum}}-{{.Maximum}}<br/>{{end}}</td></tr>
+		{{end}}
+		<tr><td colspan="2">{{.Samba.Summary}}</td></tr>
+		{{end}}
+
 		<tr><td colspan="2" class="section-title">SSSD Log Errors (sssd.txt)</td></tr>
 		{{if .SSSDLogErrors}}
 			{{range .SSSDLogErrors}}

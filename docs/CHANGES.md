@@ -1,5 +1,59 @@
 # Implementation Summary
 
+## 2026-12-09 — Samba and winbind join the analysis, and the ID gap is checked
+
+* **`samba.txt` was filtered out.** It joins `constants.RelevantFiles()` and the
+  default `config.yaml` list, so the supportconfig SMB feature is extracted and
+  read instead of being dropped before the analysis.
+* **New Samba/winbind section**, ported from the RealmAudit engine and adapted
+  to this flat `ReportData` (there is no assessment layer here): `smb.conf` is
+  read from `samba.txt` (falling back to `etc.txt`) through `locateConfFile`, so
+  "the host has no smb.conf" and "this bundle does not carry the SMB feature"
+  stay apart. Workgroup, realm, security and server role are recorded, and
+  winbind is rebuilt from `systemd.txt`, `nsswitch.conf` and `pam.txt` instead
+  of the single `WinbindService` string the old detector produced. The section
+  is nil when the bundle shows neither `smb.conf` nor a winbind stack, so a
+  pure SSSD report is unchanged.
+* **ID-map checks against the matching SSSD domain** (`krb5_realm` first,
+  otherwise the only AD domain): `assessment:idmap:backend-divergent`
+  (`rid`/`autorid`, or `idmap_ad` where SSSD maps from the SID),
+  `assessment:idmap:range-overlap` (the SSSD interval against a Samba range,
+  and two Samba ranges against each other, with testparm's `idmap_ad`/
+  `idmap_nss` exception), `assessment:idmap:sss-package-missing`
+  (`sssd-winbind-idmap` absent while the backend is `sss`),
+  `assessment:idmap:sss-backend-without-mapping` and
+  `assessment:idmap:rfc2307-without-attrs`.
+* **Winbind checks**: `assessment:winbind:dual-resolution` (`sss` and `winbind`
+  on one nsswitch database, or `pam_sss` and `pam_winbind` in one stack),
+  `assessment:winbind:smbd-without-winbind` (an AD member whose `smbd` has no
+  `winbindd` since Samba 4.8) and
+  `assessment:winbind:machine-password-rotation` (SSSD and Samba rotate the same
+  machine account with no `kerberos method` or SSSD switch aligning them).
+* **Error severity is explicit**: the six rules that break identity mapping are
+  allowlisted in `errorCapableRules`, so the central policy cannot downgrade
+  them to warnings.
+* **Anonymization covers the new section**: realm, workgroup, idmap domains and
+  overlap strings are scrubbed by the existing `maskString`, because the corpus
+  guard compares every anonymized scenario with the identities of its input.
+* **The unconditional "Winbind is running" problem is gone.** A running
+  winbind is not a defect by itself (smbd needs it since Samba 4.8); the
+  section now reports only the configurations that really conflict. The
+  `winbind_service` header string is kept, but its old `Active: active` scan in
+  `analyzeServices` is gone: the header is filled from the section's structured
+  state, so the two cannot disagree.
+* **All three renderers**: a TXT block, rows in the HTML table, and the same
+  rows in the React table.
+* **Regression tests**: 12 unit cases in `samba_assessment_test.go` (divergent
+  backend, overlapping range, dual resolution, missing module, unsynced machine
+  account, `smbd` without winbind, standalone Samba stays silent, pure SSSD host
+  gets no section, no sssd.conf, `etc.txt` fallback, relevant-file list, TXT
+  rendering) plus
+  the golden scenario `samba-idmap-divergent`, which pins the divergent backend
+  as the only finding in a bundle whose ranges do not overlap.
+* **Not imported**: the share/mask/denial model (F2/F3) and the group
+  membership model (F1). They need the assessment layer this codebase does not
+  have, and stay tracked separately.
+
 ## 2026-12-04 — Differential analysis reaches the window
 
 * **`-compare` was CLI-only.** Comparing "before" and "after" a change meant

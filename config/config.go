@@ -165,7 +165,7 @@ func DefaultConfig() *Config {
 				"nsswitch.conf", "hosts", "nscd.conf", "sssd.conf",
 				"systemd.txt", "basic-environment.txt", "updates.txt",
 				"y2log.txt", "sssd.txt", "rpm.txt", "etc.txt",
-				"network.txt", "ntp.txt", "pam.txt", "fs-diskio.txt",
+				"network.txt", "ntp.txt", "pam.txt", "samba.txt", "fs-diskio.txt",
 				"storage.txt", "security-apparmor.txt", "security-selinux.txt",
 				"memory.txt", "sar.txt", "messages", "messages.txt", "boot.txt",
 			},

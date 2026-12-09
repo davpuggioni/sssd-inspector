@@ -104,10 +104,6 @@ func analyzeServices(dirPath string, report *ReportData) {
 			sssdStatusBlock = append(sssdStatusBlock, line)
 		}
 
-		if strings.Contains(line, "winbind.service") && strings.Contains(line, "Active: active") {
-			report.WinbindService = "Running"
-			report.Problems = append(report.Problems, "Winbind is running. This can cause ID mapping conflicts with SSSD.")
-		}
 		if strings.Contains(line, "nscd.service") && strings.Contains(line, "Active: active") {
 			report.NscdStatus = "Running"
 		}

@@ -53,6 +53,17 @@ var errorCapableRules = map[string]bool{
 	"log:krb5-validate-disabled": true,
 	"log:starttls-on-ad":         true,
 	"log:invalid-gpo-value":      true,
+	// Samba/winbind next to SSSD. A second identity stack that wins the same
+	// lookup gives one AD user two UIDs; a missing idmap_sss module makes
+	// winbind fall back to its own mapping, and an idmap range that overlaps
+	// the SSSD one collides by construction. None of them leaves the login path
+	// intact, so they keep SevError.
+	"assessment:winbind:dual-resolution":           true,
+	"assessment:idmap:backend-divergent":           true,
+	"assessment:idmap:range-overlap":               true,
+	"assessment:idmap:sss-package-missing":         true,
+	"assessment:idmap:sss-backend-without-mapping": true,
+	"assessment:idmap:rfc2307-without-attrs":       true,
 }
 
 // catalogSeverity enforces the central severity policy: a finding that wants
