@@ -515,6 +515,42 @@ func TestSambaSectionKeepsAnExplicitDefaultRange(t *testing.T) {
 	}
 }
 
+// The idmap block usually follows the DNS domain, which is not always the
+// workgroup: looking the block up by workgroup alone reads a valid
+// configuration as "no backend declared".
+func TestSambaSectionFindsTheIdmapBlockByRealm(t *testing.T) {
+	conf := "#==[ Configuration File ]===========================#\n" +
+		"# /etc/samba/smb.conf\n" +
+		"[global]\n" +
+		"    workgroup = OTHER\n" +
+		"    realm = EXAMPLE.TEST\n" +
+		"    security = ads\n" +
+		"    server role = member server\n" +
+		"    kerberos method = secrets and keytab\n" +
+		"    idmap config EXAMPLE : backend = rid\n" +
+		"    idmap config EXAMPLE : range = 100000-199999\n" +
+		"#==[ Next File ]=====================================#\n"
+	dir := writeSambaFixture(t, map[string]string{
+		"samba.txt":     conf,
+		"systemd.txt":   sambaWinbindRunning,
+		"rpm.txt":       "samba-winbind-4.19.6-150600.3.1.x86_64\n",
+		"nsswitch.conf": "passwd: files sss\ngroup: files sss\n",
+	})
+
+	var report ReportData
+	analyzeSamba(dir, parseSssdConfig(sambaSSSDConf), &report)
+
+	if report.Samba == nil {
+		t.Fatal("the Samba section was not built")
+	}
+	if report.Samba.IDMap.SambaBackend != "rid" {
+		t.Fatalf("backend = %q, want rid from the EXAMPLE block", report.Samba.IDMap.SambaBackend)
+	}
+	if report.Samba.IDMap.Verdict != idMapDivergent {
+		t.Errorf("verdict = %q, want %q", report.Samba.IDMap.Verdict, idMapDivergent)
+	}
+}
+
 func TestSambaSectionReadsSMBConfFromEtcTxt(t *testing.T) {
 	dir := writeSambaFixture(t, map[string]string{
 		"etc.txt": smbConf("security = ads",

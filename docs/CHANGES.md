@@ -88,6 +88,11 @@
   state of a stock member server. The section now adds that interval, so an SSSD
   `max_id` that reaches into the window is reported as an overlap instead of
   passing unseen. An explicit range replaces the default.
+* **An idmap block is found by realm first.** The block that governs the AD
+  domain was looked up by workgroup alone, so a site whose `workgroup` differs
+  from the DNS domain read as "no backend declared" and answered `unknown`. The
+  realm's domain part is tried first, then the workgroup, then the `*` default.
+  Pinned by `TestSambaSectionFindsTheIdmapBlockByRealm`.
 * **Winbind checks**: `assessment:winbind:dual-resolution` (`sss` and `winbind`
   on one nsswitch database, or `pam_sss` and `pam_winbind` in one stack),
   `assessment:winbind:smbd-without-winbind` (an AD member whose `smbd` has no

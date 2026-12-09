@@ -536,17 +536,34 @@ func sambaIDMapKey(domain, option string) string {
 	return sambaKey("idmap config " + domain + " : " + option)
 }
 
-// sambaBackendFor picks the backend that governs the AD domain, falling back to
-// the "*" default.
-func sambaBackendFor(options map[string]string, domain string) string {
-	if domain != "" {
-		if value := strings.ToLower(strings.TrimSpace(options[sambaIDMapKey(domain, "backend")])); value != "" {
+// sambaBackendFor picks the backend that governs a domain: the first name that
+// has a block of its own wins, then the "*" default.
+func sambaBackendFor(options map[string]string, names ...string) string {
+	for _, name := range names {
+		if name == "" {
+			continue
+		}
+		if value := strings.ToLower(strings.TrimSpace(options[sambaIDMapKey(name, "backend")])); value != "" {
 			return value
 		}
 	}
 	return strings.ToLower(strings.TrimSpace(options[sambaIDMapKey("*", "backend")]))
 }
 
+// sambaIDMapNames lists the names smb.conf can give the domain Samba joins: the
+// realm's domain part first, then the workgroup, which an admin can set to a
+// NetBIOS name that differs from the DNS domain. Without this, a block named
+// after the realm reads as "no backend declared".
+func sambaIDMapNames(sa SambaAssessment) []string {
+	var names []string
+	if domain := strings.SplitN(strings.TrimSpace(sa.Realm), ".", 2)[0]; domain != "" {
+		names = append(names, domain)
+	}
+	if workgroup := strings.TrimSpace(sa.Workgroup); workgroup != "" {
+		names = append(names, workgroup)
+	}
+	return names
+}
 
 // sambaDeclaresDomainIDMap reports whether smb.conf maps a domain. The "*"
 // block is Samba's default for local SIDs and proves nothing about domain
@@ -876,7 +893,7 @@ func assessSamba(dirPath string, cfg *ParsedConfig) *SambaAssessment {
 func assessIDMap(options map[string]string, cfg *ParsedConfig, sa SambaAssessment, nss sambaNSS, sssPackage string) IDMapAssessment {
 	idm := IDMapAssessment{IDMapSSSPackage: sssPackage}
 	domain := sssdDomainForSamba(cfg, sa.Realm)
-	idm.SambaBackend = sambaBackendFor(options, sa.Workgroup)
+	idm.SambaBackend = sambaBackendFor(options, sambaIDMapNames(sa)...)
 
 	// Ranges: the SSSD interval and every idmap range declared in smb.conf.
 	if minimum, maximum, ok := sssdIDMapInterval(domain); ok {
