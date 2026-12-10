@@ -113,12 +113,15 @@ const (
 	EmailPattern = `(?i)\b[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}\b`
 
 	// Replacement strings
-	IPv4Replacement     = "XXX.XXX.XXX.XXX"
-	IPv6Replacement     = "XXXX:XXXX::XXXX"
-	MACReplacement      = "XX:XX:XX:XX:XX:XX"
-	EmailReplacement    = "[REDACTED_USER]@example.com"
-	DomainReplacement   = "example.com"
-	HardwareReplacement = "[REDACTED]"
+	IPv4Replacement   = "XXX.XXX.XXX.XXX"
+	IPv6Replacement   = "XXXX:XXXX::XXXX"
+	MACReplacement    = "XX:XX:XX:XX:XX:XX"
+	EmailReplacement  = "[REDACTED_USER]@example.com"
+	DomainReplacement = "example.com"
+	// WorkgroupReplacement replaces the NetBIOS name of the customer's AD
+	// domain, the one identity a report can quote with no dot in it.
+	WorkgroupReplacement = "EXAMPLE"
+	HardwareReplacement  = "[REDACTED]"
 
 	// Anonymization markers
 	RedactedMarker = "[REDACTED]"

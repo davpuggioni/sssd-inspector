@@ -1,5 +1,26 @@
 # Implementation Summary
 
+## 2026-12-10 — The Samba workgroup is an identity, and so is the domain in front of an account
+
+* **A report that called itself anonymized still carried the customer's AD
+  domain name.** The workgroup is the NetBIOS name of the AD domain: it has no
+  dot, so no domain rule saw it, and it passed through `maskString` untouched in
+  the samba section, in the summary, in the findings and in the log lines that
+  quote `CORP\user`. The account in those lines was already redacted; the domain
+  in front of it was not, because the old rule kept it on purpose.
+* `maskString` now replaces the workgroup with `EXAMPLE` (word boundaries,
+  case-insensitive) in every text the report writes, and
+  `redactQualifiedNames` rewrites both halves of a qualified account in one pass:
+  a NetBIOS name becomes `EXAMPLE`, a dotted domain `example.com`, the account
+  `[REDACTED_USER]`. Both rules are idempotent.
+* `docs/anonymization.md` no longer lists the workgroup as a known limit, and
+  names `EXAMPLE` among the placeholders.
+* **Tests**: the workgroup test fails on the code before this change (the
+  workgroup, the summary, the warning and `CORP\` all survived);
+  `TestAnonymizeReport_RedactsTheDomainOfAQualifiedAccount` covers a qualified
+  account with no Samba section at all. The existing paths test still passes:
+  `logs\report.txt` and `\\server\share` keep their names.
+
 ## 2026-12-10 — A syslog stamp cannot be from next year
 
 * **"Dec 31" read on 5 January was dated to the next December.** Syslog lines

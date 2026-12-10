@@ -671,13 +671,50 @@ var logUserNamePatterns = []*regexp.Regexp{
 var qualifiedUserNamePattern = regexp.MustCompile(`(^|[^A-Za-z0-9.\\-])((?:[A-Z][A-Z0-9-]{1,14}|[A-Za-z0-9][A-Za-z0-9.-]*\.[A-Za-z0-9-]+)\\+([A-Za-z0-9][A-Za-z0-9._-]*))`)
 
 // redactUserNames hides the accounts the log excerpts and the findings quote.
-// A qualified name keeps its domain, which the domain rules already turned into
-// a placeholder: the name was the identity, not the realm it logs in to.
+// A qualified name keeps its domain only when the domain rules already turned
+// it into a placeholder: otherwise the domain in front of the account is an
+// identity too, and it names the customer even when no Samba section was
+// collected.
 func redactUserNames(s string) string {
 	for _, pattern := range logUserNamePatterns {
 		s = replaceUserName(pattern, s, 1)
 	}
-	return replaceUserName(qualifiedUserNamePattern, s, 3)
+	return redactQualifiedNames(s)
+}
+
+// redactQualifiedNames rewrites both halves of a qualified account
+// ("CORP\\alice"): a dotted domain becomes the domain placeholder, a NetBIOS
+// name the workgroup one, and the account becomes redactedUserMarker. The two
+// halves are done in one pass, because the second pass would no longer see the
+// domain: the account in front of which it sits has already lost its name. A
+// placeholder already in place stays as it is, so anonymizing twice changes
+// nothing.
+func redactQualifiedNames(s string) string {
+	return qualifiedUserNamePattern.ReplaceAllStringFunc(s, func(match string) string {
+		loc := qualifiedUserNamePattern.FindStringSubmatchIndex(match)
+		if loc == nil || loc[4] < 0 {
+			return match
+		}
+		// Submatch 2 is the whole qualified name: split it on the last
+		// backslash, because the domain is what comes before it.
+		qualified := match[loc[4]:loc[5]]
+		cut := strings.LastIndex(qualified, `\`)
+		if cut <= 0 {
+			return match
+		}
+		domain, account := qualified[:cut], qualified[cut+1:]
+		placeholder := constants.WorkgroupReplacement
+		if strings.Contains(domain, ".") {
+			placeholder = constants.DomainReplacement
+		}
+		if !strings.EqualFold(domain, placeholder) && !strings.HasPrefix(strings.ToUpper(domain), "REDACTED") {
+			domain = placeholder
+		}
+		if !strings.HasPrefix(strings.ToUpper(account), "REDACTED") {
+			account = redactedUserMarker
+		}
+		return match[:loc[4]] + domain + `\` + account + match[loc[5]:]
+	})
 }
 
 // replaceUserName applies one pattern and replaces the text of one submatch, so
@@ -809,6 +846,20 @@ func anonymizeReport(r *ReportData, dirPath string, extraTokens ...redactToken) 
 		shortHostRegex = regexp.MustCompile(`(?i)\b` + regexp.QuoteMeta(shortHost) + `\b`)
 	}
 
+	// The workgroup is the NetBIOS name of the customer's AD domain: a single
+	// label, so no domain rule sees it, and it is quoted by the samba section,
+	// by the findings and by the log excerpts ("CORP\\jdoe" — the account is
+	// redacted by redactUserNames, the domain in front of it was not). A word
+	// boundary keeps it from rewriting a longer token, and the match ignores
+	// case because syslog and smb.conf do not agree on it.
+	// A report that is anonymized again carries the placeholder itself: rewriting
+	// it would turn "example.com" into "EXAMPLE.com".
+	var workgroupRegex *regexp.Regexp
+	if r.Samba != nil && isRedactableToken(r.Samba.Workgroup) &&
+		!strings.EqualFold(r.Samba.Workgroup, constants.WorkgroupReplacement) {
+		workgroupRegex = regexp.MustCompile(`(?i)\b` + regexp.QuoteMeta(r.Samba.Workgroup) + `\b`)
+	}
+
 	maskString := func(s string) string {
 		s = ipRegex.ReplaceAllString(s, "XXX.XXX.XXX.XXX")
 		s = ipv6Regex.ReplaceAllString(s, "XXXX:XXXX::XXXX")
@@ -829,6 +880,9 @@ func anonymizeReport(r *ReportData, dirPath string, extraTokens ...redactToken) 
 		// survives: "domain/corp.internal.key" -> "domain/example.com.key".
 		for _, token := range domainTokens {
 			s = strings.ReplaceAll(s, token.value, token.replacement)
+		}
+		if workgroupRegex != nil {
+			s = workgroupRegex.ReplaceAllString(s, constants.WorkgroupReplacement)
 		}
 		if isRedactableToken(origHostname) {
 			s = strings.ReplaceAll(s, origHostname, "redacted-host")

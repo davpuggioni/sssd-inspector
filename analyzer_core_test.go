@@ -2,10 +2,13 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"sssd-inspector/constants"
 )
 
 // Shared Helper: Checks if a specific string exists in a slice
@@ -72,6 +75,74 @@ func TestAnonymizeReport_DeepPII(t *testing.T) {
 	}
 	if !strings.Contains(report.SSSDLogErrors[0].Examples[0], "example.com") {
 		t.Errorf("Failed to mask internal domain to example.com")
+	}
+}
+
+// The Samba workgroup is an identity like the realm: it is the NetBIOS name of
+// the customer's AD domain and it appears in the section, in the summary and in
+// finding messages. It used to pass through maskString, which knows the domain
+// and the realm but not the workgroup, so "CORP" survived a report that called
+// itself anonymized.
+func TestAnonymizeReport_RedactsTheSambaWorkgroup(t *testing.T) {
+	report := ReportData{
+		SearchDomain:  "corp.test",
+		KerberosRealm: "CORP.TEST",
+		Samba: &SambaAssessment{
+			Workgroup: "CORP",
+			Realm:     "CORP.TEST",
+			Summary:   "smb.conf joins workgroup CORP with realm CORP.TEST",
+			Winbind:   WinbindAssessment{Evidence: []string{"lookup of CORP\\jdoe failed"}},
+		},
+		Warnings: []string{"[SAMBA] the workgroup CORP is configured but winbind is stopped"},
+	}
+
+	anonymizeReport(&report, "")
+
+	data, err := json.Marshal(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "CORP") {
+		t.Fatalf("the workgroup survived anonymization:\n%s", data)
+	}
+	if report.Samba.Workgroup != constants.WorkgroupReplacement {
+		t.Errorf("workgroup = %q, want %q", report.Samba.Workgroup, constants.WorkgroupReplacement)
+	}
+
+	// Anonymizing twice changes nothing: the placeholder is not a name to hide.
+	anonymizeReport(&report, "")
+	second, err := json.Marshal(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(second) != string(data) {
+		t.Errorf("a second pass changed the report:\n%s\n%s", data, second)
+	}
+}
+
+// A qualified account names its domain with no Samba section to learn it from.
+// The account was already redacted; the domain in front of it was not, so the
+// customer's AD domain survived in the log excerpt.
+func TestAnonymizeReport_RedactsTheDomainOfAQualifiedAccount(t *testing.T) {
+	report := ReportData{
+		SSSDLogErrors: []SSSDLogError{{
+			Description: "lookup of CORP\\jdoe failed",
+			Examples:    []string{"example.test\\alice: permission denied"},
+		}},
+	}
+
+	anonymizeReport(&report, "")
+
+	got := report.SSSDLogErrors[0].Description + " " + report.SSSDLogErrors[0].Examples[0]
+	for _, identity := range []string{"CORP", "jdoe", "example.test", "alice"} {
+		if strings.Contains(got, identity) {
+			t.Fatalf("%q survived anonymization: %q", identity, got)
+		}
+	}
+	for _, want := range []string{"EXAMPLE\\[REDACTED_USER]", "example.com\\[REDACTED_USER]"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("%q missing from %q", want, got)
+		}
 	}
 }
 
