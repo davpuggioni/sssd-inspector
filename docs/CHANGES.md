@@ -2,24 +2,31 @@
 
 ## 2026-12-10 — The report is the same bytes on every run
 
-* **The output followed Go's map iteration order.** `ConfigFindings`, warnings,
-  timeline, temporal clusters, KB suggestions, diagnostics and the graph were
-  filled while ranging maps, so two runs of the same analysis could list the
-  same items in a different order. New `determinism.go` (`canonicalizeReport`,
-  `canonicalizeGraph`, `canonicalizeComparison`) imposes a total order with
-  explicit tie-breakers and runs once at the end of `finalizeReport`, which both
-  the supportconfig and the raw-log pipeline call. Compare mode also returns
-  sorted `common` / `only_in_a` / `only_in_b` lists.
+* **The config findings followed Go's map iteration order.** The catalog
+  validation collects them while ranging the parsed sections and options, so
+  `catalog-typo` reported the same findings in a different order on every run —
+  the only scenario of the 58 that did (four runs each). New `determinism.go`
+  (`canonicalizeReport`, `canonicalizeGraph`, `canonicalizeComparison`) imposes
+  a total order with explicit tie-breakers and runs once at the end of
+  `finalizeReport`, which both the supportconfig and the raw-log pipeline call.
+  It sorts the config findings (severity, category, message, provenance, rule),
+  problems and warnings, the timeline and the graph nodes and edges; compare
+  mode returns sorted `common` / `only_in_a` / `only_in_b` lists, which are
+  built by ranging two maps.
 * **The KB scores depended on it too.** `cosineSimilarity` and `kbBM25` summed
   over maps, and float addition is not associative: the last digit of a score
   changed between runs. Both now sum over `sortedMapKeys`, and the suggestion
   candidates are assembled from sorted keys.
+* **Lists that were already ordered are left alone.** The error descriptions,
+  the matched TIDs, the temporal clusters and the KB suggestions come out of a
+  deterministic producer; the suggestions are ranked by BM25 and truncated to
+  the top three, so re-sorting them by the cosine score shown in the report
+  would have inverted the intended ranking.
 * **Tests**: `determinism_test.go` pins the order independence (reverse the
   slices, canonicalize, compare bytes), the canonical shape of a real analysis,
   the stability of the two scores over 200 runs, and two full runs of three
-  scenarios serializing to the same bytes. A hash comparison over the whole
-  corpus showed the pass changes the bytes of all 58 scenarios, and removing it
-  fails `TestAnalysisOutputIsAlreadyCanonical`.
+  scenarios serializing to the same bytes. Removing the pass fails
+  `TestAnalysisOutputIsAlreadyCanonical`.
 * **The timeline is ordered by the parsed instant, not by its text.** The
   timeline keeps the timestamp as the log line spelled it — SSSD native
   (`2026-10-01 09:00:00`), ISO 8601 (`2026-10-01T09:00:00Z`), syslog

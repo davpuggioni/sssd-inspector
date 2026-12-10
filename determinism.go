@@ -1,18 +1,19 @@
 // determinism.go
 //
-// Report output must not depend on Go map iteration order.
+// The report is a document a support engineer diffs between two runs and
+// attaches to a case: its bytes must depend on the input, not on the order in
+// which Go happened to walk a map.
 //
-// Findings, warnings, suggestions and graph nodes are collected while ranging
-// over maps, so two runs of the same analysis listed the same items in a
-// different order — and the KB suggestions even carried slightly different
-// scores, because the TF-IDF and BM25 sums accumulated in map order and float
-// addition is not associative. The report could not be diffed across runs, the
-// golden corpus was unstable, and the CLI and the GUI could print unequal
-// documents for no semantic reason.
+// Most lists are appended in a fixed order already, but not all: the catalog
+// validation collects config findings while ranging the parsed sections and
+// options, so `catalog-typo` used to report the same findings in a different
+// order on every run (and the comparison lists are built by ranging two maps).
+// This file is the single place that fixes the order, applied once at the end
+// of the analysis (see finalizeReport), so the CLI, the GUI, the JSON export
+// and the golden corpus all see the same bytes.
 //
-// Everything here imposes a total order with explicit tie-breakers (two
-// elements never compare equal) and runs once, at the end of an analysis, so
-// every consumer — CLI, GUI, JSON export, golden corpus — sees the same bytes.
+// Every comparator ends with a tie-breaker: two distinct elements never compare
+// equal, so the order does not fall back on the input order either.
 package main
 
 import "sort"
@@ -28,13 +29,15 @@ func sortedMapKeys[V any](m map[string]V) []string {
 	return keys
 }
 
-// canonicalizeReport sorts every slice the analysis fills from a map, so the
-// same input yields the same report whatever order the runtime picks.
+// canonicalizeReport imposes the order on the lists that are collected from
+// maps, or whose order the report is defined to have.
 func canonicalizeReport(r *ReportData) {
+	// Collected while ranging the parsed config: critical first, then by the
+	// fields that identify the finding.
 	sort.SliceStable(r.ConfigFindings, func(i, j int) bool {
 		a, b := r.ConfigFindings[i], r.ConfigFindings[j]
 		if a.Severity != b.Severity {
-			return a.Severity > b.Severity // critical first
+			return a.Severity > b.Severity
 		}
 		if a.Category != b.Category {
 			return a.Category < b.Category
@@ -56,43 +59,19 @@ func canonicalizeReport(r *ReportData) {
 
 	sort.Strings(r.Problems)
 	sort.Strings(r.Warnings)
-	sort.Strings(r.HostsIssues)
-	sort.Strings(r.MACDenialExamples)
 
-	sort.SliceStable(r.SSSDLogErrors, func(i, j int) bool {
-		if r.SSSDLogErrors[i].Description != r.SSSDLogErrors[j].Description {
-			return r.SSSDLogErrors[i].Description < r.SSSDLogErrors[j].Description
-		}
-		return joinStrings(r.SSSDLogErrors[i].Examples) < joinStrings(r.SSSDLogErrors[j].Examples)
-	})
-
-	sort.SliceStable(r.MatchedTIDs, func(i, j int) bool {
-		a, b := r.MatchedTIDs[i], r.MatchedTIDs[j]
-		if a.TIDID != b.TIDID {
-			return a.TIDID < b.TIDID
-		}
-		if a.Title != b.Title {
-			return a.Title < b.Title
-		}
-		if a.URL != b.URL {
-			return a.URL < b.URL
-		}
-		return joinStrings(a.Evidence) < joinStrings(b.Evidence)
-	})
-
+	// The timeline keeps the timestamp as the log line spelled it — SSSD native
+	// ("2026-10-01 09:00:00"), ISO 8601 ("2026-10-01T09:00:00Z"), syslog
+	// ("Oct  1 09:00:00") and the sentinel "Unknown Time" — so the order comes
+	// from the parsed instant, not from the text: sorted as text, "Unknown"
+	// would come first, ISO's "T" before a space and syslog's "O" after "2".
+	// normalizeTimestamp is the parser the timeline builder uses too.
 	sort.SliceStable(r.Timeline, func(i, j int) bool {
 		a, b := r.Timeline[i], r.Timeline[j]
-		// Compare the PARSED instants, not the raw strings: the timeline
-		// carries the timestamp as the log line spelled it — SSSD native
-		// ("2026-10-01 09:00:00"), ISO 8601 ("2026-10-01T09:00:00Z"), syslog
-		// ("Oct  1 09:00:00") and the sentinel "Unknown Time" — and sorted as
-		// text those interleave wrongly ("Unknown" before a date, "O" after
-		// "2", ISO's "T" before a space). normalizeTimestamp is the same
-		// parser the timeline builder sorts with, so the two agree.
 		ta, tb := normalizeTimestamp(a.Timestamp), normalizeTimestamp(b.Timestamp)
 		if ta != tb {
-			// An unparseable timestamp sorts last: the row is still shown, but it
-			// cannot claim to be the earliest event of the incident.
+			// A row without a parsable stamp sorts last: it is still shown, but
+			// it cannot claim to be the earliest event of the incident.
 			if ta == "" {
 				return false
 			}
@@ -108,42 +87,6 @@ func canonicalizeReport(r *ReportData) {
 			return a.RawLog < b.RawLog
 		}
 		return a.Occurrences < b.Occurrences
-	})
-
-	sort.SliceStable(r.TemporalClusters, func(i, j int) bool {
-		a, b := r.TemporalClusters[i], r.TemporalClusters[j]
-		if a.EventCount != b.EventCount {
-			return a.EventCount > b.EventCount
-		}
-		if a.Description != b.Description {
-			return a.Description < b.Description
-		}
-		if a.WindowStart != b.WindowStart {
-			return a.WindowStart < b.WindowStart
-		}
-		return a.SampleRawLog < b.SampleRawLog
-	})
-
-	sort.SliceStable(r.KBSuggestions, func(i, j int) bool {
-		a, b := r.KBSuggestions[i], r.KBSuggestions[j]
-		if a.Score != b.Score {
-			return a.Score > b.Score
-		}
-		if a.TIDID != b.TIDID {
-			return a.TIDID < b.TIDID
-		}
-		return a.SampleLine < b.SampleLine
-	})
-
-	sort.SliceStable(r.Diagnostics, func(i, j int) bool {
-		a, b := r.Diagnostics[i], r.Diagnostics[j]
-		if a.File != b.File {
-			return a.File < b.File
-		}
-		if a.Line != b.Line {
-			return a.Line < b.Line
-		}
-		return a.Message < b.Message
 	})
 
 	canonicalizeGraph(&r.Graph)
@@ -173,16 +116,4 @@ func canonicalizeComparison(c *ComparisonReport) {
 	sort.Strings(c.Common)
 	sort.Strings(c.OnlyInA)
 	sort.Strings(c.OnlyInB)
-}
-
-// joinStrings is a cheap, allocation-light comparison key for string slices.
-func joinStrings(values []string) string {
-	var b []byte
-	for i, v := range values {
-		if i > 0 {
-			b = append(b, 0)
-		}
-		b = append(b, v...)
-	}
-	return string(b)
 }
