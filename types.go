@@ -58,6 +58,11 @@ type TIDArticle struct {
 	Description    string   `json:"description"`
 	LogPatterns    []string `json:"log_patterns"`
 	ConfigPatterns []string `json:"config_patterns"`
+	// MinSSSDVersion is the oldest SSSD the article applies to ("2.9.0" or
+	// "2.9"), promoted from the curated "conditions" object. A host below it
+	// cannot have the bug the article describes, so the article is skipped.
+	// Empty means every version.
+	MinSSSDVersion string   `json:"min_sssd_version,omitempty"`
 	Evidence       []string `json:"evidence,omitempty"` // Log lines that triggered the match
 
 	// Fields from the kbscraper JSON schema (raw scraped SUSE KB articles).

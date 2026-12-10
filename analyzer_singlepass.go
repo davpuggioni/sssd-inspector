@@ -625,6 +625,7 @@ func analyzeKerberosConfig(dirPath string, report *ReportData) {
 // not veto a match that the log evidence already established.
 func matchKBArticlesWithEvidence(dirPath string, report *ReportData, kbArticles []TIDArticle, evidence map[string][]string, configAvailable bool) {
 	activeSecModule := report.MACType
+	hostMajor, hostMinor := getSSSDVersion(report.SSSDPackages)
 
 	// Select the applicable articles (same gating as the legacy matcher).
 	type candidate struct {
@@ -651,6 +652,12 @@ func matchKBArticlesWithEvidence(dirPath string, report *ReportData, kbArticles 
 		}
 		// Skip SELinux TIDs on AppArmor systems
 		if activeSecModule == "AppArmor" && isSELinuxArticle {
+			continue
+		}
+
+		// The article names the oldest SSSD it applies to: a host below it
+		// cannot have the bug, so a pattern that happens to match is noise.
+		if !articleAppliesToSSSDVersion(article, hostMajor, hostMinor) {
 			continue
 		}
 

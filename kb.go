@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"sssd-inspector/constants"
@@ -42,6 +43,9 @@ func normalizeTIDArticle(article *TIDArticle) {
 		}
 		if len(article.ConfigPatterns) == 0 && len(article.Conditions.ConfigPatterns) > 0 {
 			article.ConfigPatterns = article.Conditions.ConfigPatterns
+		}
+		if article.MinSSSDVersion == "" && strings.TrimSpace(article.Conditions.MinSSSDVersion) != "" {
+			article.MinSSSDVersion = strings.TrimSpace(article.Conditions.MinSSSDVersion)
 		}
 	}
 
@@ -293,6 +297,46 @@ func loadKBArticlesDiag(args ...string) ([]TIDArticle, []Diagnostic) {
 	return result, diags
 }
 
+// parseKBVersion reads "<major>.<minor>..." and reports whether it understood
+// it. Only the first two numbers are compared: a curated article names the
+// release line ("2.9"), not an errata level.
+func parseKBVersion(v string) (major, minor int, ok bool) {
+	v = strings.TrimSpace(v)
+	dot := strings.IndexByte(v, '.')
+	if dot <= 0 {
+		return 0, 0, false
+	}
+	major, err := strconv.Atoi(strings.TrimSpace(v[:dot]))
+	if err != nil {
+		return 0, 0, false
+	}
+	rest := v[dot+1:]
+	if cut := strings.IndexFunc(rest, func(r rune) bool { return r < '0' || r > '9' }); cut >= 0 {
+		rest = rest[:cut]
+	}
+	minor, err = strconv.Atoi(rest)
+	if err != nil {
+		return 0, 0, false
+	}
+	return major, minor, true
+}
+
+// articleAppliesToSSSDVersion reports whether a curated article can apply to the
+// analysed host. An article with no minimum applies everywhere, and so does one
+// whose minimum cannot be read: a typo in the corpus must not silence it. When
+// the host version is unknown (no sssd rpm in the supportconfig) the article
+// still matches: an unknown version is not an old one.
+func articleAppliesToSSSDVersion(article *TIDArticle, hostMajor, hostMinor int) bool {
+	wantMajor, wantMinor, ok := parseKBVersion(article.MinSSSDVersion)
+	if !ok || (hostMajor == 0 && hostMinor == 0) {
+		return true
+	}
+	if hostMajor != wantMajor {
+		return hostMajor > wantMajor
+	}
+	return hostMinor >= wantMinor
+}
+
 // matchKBArticles loads KB articles (embedded + external overrides) and correlates
 // them with supportconfig data via streaming.
 func matchKBArticles(dirPath string, report *ReportData) {
@@ -301,6 +345,7 @@ func matchKBArticles(dirPath string, report *ReportData) {
 	if len(articles) == 0 {
 		return
 	}
+	hostMajor, hostMinor := getSSSDVersion(report.SSSDPackages)
 
 	logFiles := constants.SupportconfigLogFiles()
 	configFiles := []string{"sssd.conf"}
@@ -319,6 +364,12 @@ func matchKBArticles(dirPath string, report *ReportData) {
 
 		// Skip SELinux TIDs if we are on an AppArmor system to prevent false positives
 		if activeSecModule == "AppArmor" && isSELinuxArticle {
+			continue
+		}
+
+		// The article names the oldest SSSD it applies to: a host below it
+		// cannot have the bug, so a pattern that happens to match is noise.
+		if !articleAppliesToSSSDVersion(&article, hostMajor, hostMinor) {
 			continue
 		}
 

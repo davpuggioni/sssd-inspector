@@ -230,3 +230,39 @@ func TestIngestMixedKBDirectory(t *testing.T) {
 		t.Errorf("expected 2 articles loaded, got %d", loaded)
 	}
 }
+
+// The curated schema names the oldest SSSD an article applies to. It was read
+// into Conditions and then forgotten, so an article written for 2.9 also fired
+// on 2.8 — where the bug it explains does not exist.
+func TestMinSSSDVersionIsPromotedAndEnforced(t *testing.T) {
+	article := parseArticle(t, curatedArticleJSON)
+	if article.MinSSSDVersion != "2.9.0" {
+		t.Fatalf("MinSSSDVersion = %q, want 2.9.0", article.MinSSSDVersion)
+	}
+
+	cases := []struct {
+		name     string
+		packages []string
+		want     bool
+	}{
+		{"older minor release", []string{"sssd-2.8.2-1.1.x86_64"}, false},
+		{"older major release", []string{"sssd-1.16.5-1.1.x86_64"}, false},
+		{"same release line", []string{"sssd-2.9.0-1.1.x86_64"}, true},
+		{"newer release line", []string{"sssd-2.10.1-1.1.x86_64"}, true},
+		// No sssd package line, only the tools: getSSSDVersion cannot read a
+		// version, and an unknown version must not veto the article.
+		{"version unknown", []string{"sssd-tools-2.9.0"}, true},
+		{"no packages at all", nil, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			report := ReportData{SSSDPackages: tc.packages}
+			evidence := map[string][]string{article.TIDID: {"TGT failed verification"}}
+			matchKBArticlesWithEvidence("", &report, []TIDArticle{article}, evidence, true)
+
+			if matched := len(report.MatchedTIDs) == 1; matched != tc.want {
+				t.Fatalf("matched = %v, want %v (packages %v)", matched, tc.want, tc.packages)
+			}
+		})
+	}
+}

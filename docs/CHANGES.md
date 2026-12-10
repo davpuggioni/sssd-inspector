@@ -1,5 +1,22 @@
 # Implementation Summary
 
+## 2026-12-10 — A curated article names the SSSD it applies to, and the matcher honours it
+
+* **`min_sssd_version` was parsed and then dropped.** The curated KB schema puts
+  it in `conditions`, `normalizeTIDArticle` promoted the patterns but not the
+  version, so the RC4 article ("from 2.9") also matched a 2.8 host, where the
+  bug it describes does not exist: a pattern that happens to appear in the log
+  became a finding with an article that does not apply.
+* `TIDArticle.MinSSSDVersion` now receives the value, and both matchers (the
+  single-pass one `analyzeData` uses, and the legacy `matchKBArticles`) skip an
+  article whose minimum is above the host's SSSD. Only major and minor are
+  compared. An article with no minimum applies to every host, and so does one
+  with an unreadable minimum (a typo in the corpus must not silence it) or a
+  host whose version is unknown: an unknown version is not an old one.
+* **Tests**: `TestMinSSSDVersionIsPromotedAndEnforced` covers the promotion and
+  the gate for an older major, an older minor, the same line, a newer line, an
+  unreadable version and no packages at all. The golden corpus is unchanged.
+
 ## 2026-12-10 — The Samba workgroup is an identity, and so is the domain in front of an account
 
 * **A report that called itself anonymized still carried the customer's AD
