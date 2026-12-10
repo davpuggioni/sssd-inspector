@@ -521,6 +521,13 @@ func normalizeTimestampAt(ts string, now time.Time) string {
 
 	// ISO 8601 format (with or without fractional seconds and timezone)
 	isoFormats := []string{
+		// No zone at all: a log written by a daemon that spells the timestamp
+		// with a "T" and no offset (journald JSON, syslog-ng templates).
+		// Missing from this list, the line kept no instant at all and fell to
+		// the undated rows, so the timeline lost it.
+		"2006-01-02T15:04:05",
+		"2006-01-02T15:04:05.999999999",
+		"2006-01-02T15:04:05.999",
 		"2006-01-02T15:04:05Z",
 		"2006-01-02T15:04:05.999999999Z",
 		"2006-01-02T15:04:05.999Z",

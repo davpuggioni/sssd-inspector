@@ -331,3 +331,20 @@ func TestAnalyzeSSSDConfigAndLogs_TimelineExtraction(t *testing.T) {
 		}
 	}
 }
+
+// A timestamp with a "T" and no offset is common in journald JSON and in
+// syslog-ng templates. It used to be unparsable, so the line kept no instant and
+// the timeline lost it.
+func TestNormalizeTimestampAcceptsZonelessISO(t *testing.T) {
+	cases := map[string]string{
+		"2026-01-02T09:20:00":           "2026-01-02 09:20:00",
+		"2026-01-02T09:20:00.123":       "2026-01-02 09:20:00",
+		"2026-01-02T09:20:00.123456789": "2026-01-02 09:20:00",
+		"2026-01-02T09:20:00Z":          "2026-01-02 09:20:00",
+	}
+	for in, want := range cases {
+		if got := normalizeTimestamp(in); got != want {
+			t.Errorf("normalizeTimestamp(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
