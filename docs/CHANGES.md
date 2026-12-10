@@ -1,5 +1,19 @@
 # Implementation Summary
 
+## 2026-12-10 — The session cache is flushed before it replaces the old one
+
+* **The atomic write was not durable.** `writeSessionFile` wrote the temp file,
+  set `0600`, and renamed it over `last-analysis.json`. `rename` publishes the
+  name at once, but the data blocks can still sit in the page cache: a crash
+  right after it left a zero-length file where the previous report used to be.
+  The temp file is now flushed with `Sync` before the rename, and a failed
+  flush is reported, the temp file removed and the old session left untouched.
+* **`syncSessionFile` is a variable** so the tests can watch the flush and
+  break it without a real failing disk.
+* **Tests**: `session_store_test.go` checks that the flush happens once, on the
+  temp file, before the target exists; and that a failed flush keeps the old
+  bytes, reports the error and leaves one file in the directory.
+
 ## 2026-12-10 — A bad regex in a rules file skips the rule, not the process
 
 * **One typo in `pattern_type: regex` ended the program.** `applyAnalysisRules`

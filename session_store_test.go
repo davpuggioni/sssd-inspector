@@ -7,6 +7,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"os"
@@ -146,6 +147,85 @@ func TestSessionStoreLeavesNoTemporaryFileBehind(t *testing.T) {
 			names = append(names, e.Name())
 		}
 		t.Fatalf("the store left %d file(s) in its directory: %v", len(entries), names)
+	}
+}
+
+// withSyncHook swaps the flush function for one test and restores it after, so
+// the tests can watch and break the flush without a real failing disk.
+func withSyncHook(t *testing.T, hook func(f *os.File) error) {
+	t.Helper()
+	old := syncSessionFile
+	syncSessionFile = hook
+	t.Cleanup(func() { syncSessionFile = old })
+}
+
+// The rename publishes the new name at once. If the blocks are still in the
+// page cache when the machine goes down, the user finds the new name with no
+// content: the flush must happen before the rename, on the temp file.
+func TestSessionStoreFlushesTheTempFileBeforeTheRename(t *testing.T) {
+	path := withSessionFile(t)
+	flushed := false
+	withSyncHook(t, func(f *os.File) error {
+		if f.Name() == path || filepath.Dir(f.Name()) != filepath.Dir(path) {
+			t.Errorf("flushed %q, want the temp file inside %q", f.Name(), filepath.Dir(path))
+		}
+		if info, err := f.Stat(); err != nil {
+			t.Fatalf("stat the temp file: %v", err)
+		} else if info.Size() == 0 {
+			t.Error("the temp file was flushed while still empty")
+		}
+		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+			t.Error("the target already exists during the flush: the rename came first")
+		}
+		flushed = true
+		return nil
+	})
+
+	if err := writeSessionFile(path, sessionState()); err != nil {
+		t.Fatalf("writeSessionFile: %v", err)
+	}
+	if !flushed {
+		t.Fatal("the session file was renamed without a flush: a crash can leave a zero-length document")
+	}
+}
+
+// A flush that fails means the new document never reached the disk. The old
+// file must stay as it was, the error must reach the caller, and the temp file
+// must not be left behind.
+func TestSessionStoreKeepsTheOldSessionWhenTheFlushFails(t *testing.T) {
+	path := withSessionFile(t)
+	if err := writeSessionFile(path, sessionState()); err != nil {
+		t.Fatalf("writeSessionFile: %v", err)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	next := sessionState()
+	next.Report.Hostname = "a-newer-analysis"
+	withSyncHook(t, func(*os.File) error { return errors.New("disk full") })
+	err = writeSessionFile(path, next)
+	if err == nil {
+		t.Fatal("a failed flush must be reported, not ignored")
+	}
+	if !strings.Contains(err.Error(), "flush") {
+		t.Errorf("error %q does not say the flush failed", err)
+	}
+
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("the previous session is gone: %v", err)
+	}
+	if !bytes.Equal(before, after) {
+		t.Error("the failed write replaced the previous session: the report it carried is lost")
+	}
+	entries, err := os.ReadDir(filepath.Dir(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 {
+		t.Errorf("the failed write left %d file(s) in the directory, want 1", len(entries))
 	}
 }
 

@@ -11,9 +11,10 @@
 //   - ONLY anonymized reports are written. An unscrubbed report carrying a
 //     customer hostname must never become a file nobody thinks about again;
 //     the caller passes the flag it analyzed with and the store refuses.
-//   - The write is atomic (temp file + rename) and private (0600 in a 0700
-//     directory), so a crash leaves the previous state instead of a truncated
-//     JSON document.
+//   - The write is atomic (temp file, fsync, rename) and private (0600 in a 0700
+//     directory). The flush is not optional: without it the rename can publish
+//     a file whose blocks never reached the disk, and a crash leaves a zero
+//     length document where the previous session used to be.
 //   - The file is versioned. A cache written by another build is reported and
 //     ignored rather than half-applied; a missing or unreadable file is a cold
 //     start, not a fatal error.
@@ -58,9 +59,16 @@ func defaultSessionFile() (string, error) {
 	return filepath.Join(dir, "sssd-inspector", "last-analysis.json"), nil
 }
 
+// syncSessionFile flushes the temporary file before it replaces the stored
+// session. A variable so a test can count the flush, and simulate its failure,
+// without a real failing disk.
+var syncSessionFile = func(f *os.File) error { return f.Sync() }
+
 // writeSessionFile persists state atomically: the JSON is written to a
-// temporary file in the destination directory and renamed over the target, so
-// a reader never sees a partial document and a crash keeps the old file.
+// temporary file in the destination directory, flushed to the disk and renamed
+// over the target, so a reader never sees a partial document and a crash keeps
+// the old file or the complete new one — never an empty file where a report
+// used to be.
 func writeSessionFile(path string, state SessionState) error {
 	data, err := json.Marshal(state)
 	if err != nil {
@@ -88,6 +96,10 @@ func writeSessionFile(path string, state SessionState) error {
 	if _, err := tmp.Write(data); err != nil {
 		_ = tmp.Close()
 		return fmt.Errorf("cannot write the session: %w", err)
+	}
+	if err := syncSessionFile(tmp); err != nil {
+		_ = tmp.Close()
+		return fmt.Errorf("cannot flush the session file: %w", err)
 	}
 	if err := tmp.Close(); err != nil {
 		return fmt.Errorf("cannot close the session file: %w", err)
