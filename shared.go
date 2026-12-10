@@ -39,7 +39,7 @@ func init() {
 // the report's Diagnostics field.
 func printDefinitionDiagnostics(report ReportData) {
 	for _, d := range report.Diagnostics {
-		fmt.Fprintf(os.Stderr, "[!] definitions: %s: %s\n", diagnosticLocation(d), d.Message)
+		fmt.Fprintf(os.Stderr, "[!] %s: %s\n", diagnosticLocation(d), d.Message)
 	}
 }
 
@@ -63,11 +63,12 @@ func runCLI(path string, genTxt bool, genHtml bool, anonymize bool, genJSON bool
 	}
 
 	var dirPath string
+	var gaps []extractionGap
 	if info.IsDir() {
 		dirPath = path
 	} else {
 		// Use the new secure archive extractor
-		dirPath, err = extractArchiveToTemp(path, progressFunc)
+		dirPath, gaps, err = extractArchiveToTempGaps(path, progressFunc)
 		if err != nil {
 			return fmt.Errorf("extract error: %w", err)
 		}
@@ -76,6 +77,7 @@ func runCLI(path string, genTxt bool, genHtml bool, anonymize bool, genJSON bool
 
 	// Use the updated analyzeData signature
 	report := analyzeData(context.Background(), dirPath, anonymize, progressFunc)
+	attachExtractionGaps(&report, path, gaps)
 
 	printDefinitionDiagnostics(report)
 
@@ -144,19 +146,19 @@ func buildCompareText(pathA, pathB string, report ComparisonReport) string {
 //
 // Shared by the CLI and the GUI binding so the two front ends accept exactly
 // the same inputs and fail with the same messages.
-func resolveComparePath(path string, progress func(string, int)) (dir string, extracted bool, err error) {
+func resolveComparePath(path string, progress func(string, int)) (dir string, extracted bool, gaps []extractionGap, err error) {
 	info, err := os.Stat(path)
 	if err != nil {
-		return path, false, err
+		return path, false, nil, err
 	}
 	if info.IsDir() {
-		return path, false, nil
+		return path, false, nil, nil
 	}
-	dir, err = extractArchiveToTemp(path, progress)
+	dir, gaps, err = extractArchiveToTempGaps(path, progress)
 	if err != nil {
-		return path, false, err
+		return path, false, nil, err
 	}
-	return dir, true, nil
+	return dir, true, gaps, nil
 }
 
 // writeReports renders the requested report formats as <baseName>_report.* in

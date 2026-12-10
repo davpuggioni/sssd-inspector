@@ -139,11 +139,12 @@ func (a *App) Analyze(targetPath string, anonymize bool) (ReportData, error) {
 	}
 
 	var dirPath string
+	var gaps []extractionGap
 
 	if info.IsDir() {
 		dirPath = targetPath
 	} else {
-		dirPath, err = extractArchiveToTemp(targetPath, progressFunc)
+		dirPath, gaps, err = extractArchiveToTempGaps(targetPath, progressFunc)
 		if err != nil {
 			return ReportData{}, err
 		}
@@ -152,6 +153,7 @@ func (a *App) Analyze(targetPath string, anonymize bool) (ReportData, error) {
 	}
 
 	report := analyzeData(a.analysisContext(), dirPath, anonymize, progressFunc)
+	attachExtractionGaps(&report, targetPath, gaps)
 	progressFunc(constants.MsgAnalysisComplete, constants.ProgressComplete)
 	a.surfaceDefinitionProblems(report)
 	return report, nil
@@ -211,14 +213,14 @@ func (a *App) Compare(pathA, pathB string, anonymize bool) (ComparisonReport, er
 		return ComparisonReport{}, fmt.Errorf("compare requires two supportconfig paths")
 	}
 
-	dirA, extractedA, err := resolveComparePath(pathA, progressFunc)
+	dirA, extractedA, gapsA, err := resolveComparePath(pathA, progressFunc)
 	if err != nil {
 		return ComparisonReport{}, fmt.Errorf("failed to resolve A: %w", err)
 	}
 	if extractedA {
 		defer os.RemoveAll(dirA)
 	}
-	dirB, extractedB, err := resolveComparePath(pathB, progressFunc)
+	dirB, extractedB, gapsB, err := resolveComparePath(pathB, progressFunc)
 	if err != nil {
 		return ComparisonReport{}, fmt.Errorf("failed to resolve B: %w", err)
 	}
@@ -227,6 +229,8 @@ func (a *App) Compare(pathA, pathB string, anonymize bool) (ComparisonReport, er
 	}
 
 	report := CompareConfigsAnonymized(dirA, dirB, anonymize, progressFunc)
+	attachExtractionGaps(&report.A, pathA, gapsA)
+	attachExtractionGaps(&report.B, pathB, gapsB)
 	progressFunc(constants.MsgAnalysisComplete, constants.ProgressComplete)
 	return report, nil
 }

@@ -35,7 +35,7 @@ func compareFixturePaths(t *testing.T) (string, string) {
 func TestCompareMatchesTheCLIPipeline(t *testing.T) {
 	pathA, pathB := compareFixturePaths(t)
 
-	dirA, extractedA, err := resolveComparePath(pathA, nil)
+	dirA, extractedA, _, err := resolveComparePath(pathA, nil)
 	if err != nil {
 		t.Fatalf("resolve A: %v", err)
 	}
@@ -44,7 +44,7 @@ func TestCompareMatchesTheCLIPipeline(t *testing.T) {
 			os.RemoveAll(dirA)
 		}
 	}()
-	dirB, extractedB, err := resolveComparePath(pathB, nil)
+	dirB, extractedB, _, err := resolveComparePath(pathB, nil)
 	if err != nil {
 		t.Fatalf("resolve B: %v", err)
 	}

@@ -8,6 +8,7 @@ package main
 import (
 	"archive/tar"
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -97,6 +98,77 @@ func TestExtractArchiveToTemp_ExtractsRelevantFiles(t *testing.T) {
 	}
 	if len(progress) == 0 {
 		t.Errorf("expected the progress callback to fire at least once")
+	}
+}
+
+// TestExtractArchiveToTempGaps_ReportsTheSkippedEntry: an entry over the limit
+// is not just dropped, it is named. Without this the analysis would report
+// "sssd.conf not found" for a bundle whose sssd.conf was simply not extracted.
+func TestExtractArchiveToTempGaps_ReportsTheSkippedEntry(t *testing.T) {
+	old := maxFileSize
+	maxFileSize = 1024
+	t.Cleanup(func() { maxFileSize = old })
+
+	archive := filepath.Join(t.TempDir(), "oversize.tar.xz")
+	writeTXZ(t, archive, []tarEntry{
+		{name: "srv/supportconfig-abc123/sssd.conf", content: strings.Repeat("x", 2048)},
+		{name: "srv/supportconfig-abc123/basic-environment.txt", content: "Hostname: h.example.com\n"},
+	})
+
+	dir, gaps, err := extractArchiveToTempGaps(archive, nil)
+	if err != nil {
+		t.Fatalf("extractArchiveToTempGaps: %v", err)
+	}
+	defer os.RemoveAll(dir)
+
+	if len(gaps) != 1 {
+		t.Fatalf("gaps = %+v, want one entry for sssd.conf", gaps)
+	}
+	if gaps[0].Name != "sssd.conf" || gaps[0].Reason == "" {
+		t.Errorf("gap = %+v, want the file name and a reason", gaps[0])
+	}
+	if _, err := os.Stat(filepath.Join(dir, "basic-environment.txt")); err != nil {
+		t.Errorf("the file within the limit must still be extracted: %v", err)
+	}
+}
+
+// TestAttachExtractionGapsAddsADiagnostic: the gap reaches the report, where a
+// reader (and the JSON export) can see why a file is absent.
+func TestAttachExtractionGapsAddsADiagnostic(t *testing.T) {
+	var r ReportData
+	r.ConfigFindings = []ConfigFinding{
+		{Severity: SevWarning, Category: "dns", Message: "b", RuleID: "r2"},
+		{Severity: SevError, Category: "join", Message: "a", RuleID: "r1"},
+	}
+
+	attachExtractionGaps(&r, "/tmp/supportconfig.tar.xz", []extractionGap{
+		{Name: "sssd.conf", Reason: "larger than the 2 GiB per-file limit"},
+	})
+
+	if len(r.Diagnostics) != 1 {
+		t.Fatalf("diagnostics = %+v, want one", r.Diagnostics)
+	}
+	d := r.Diagnostics[0]
+	if !strings.Contains(d.Message, "sssd.conf") || !strings.Contains(d.Message, "not extracted") {
+		t.Errorf("diagnostic message = %q, want the file and the reason", d.Message)
+	}
+	if d.File != "/tmp/supportconfig.tar.xz" {
+		t.Errorf("diagnostic file = %q, want the archive path", d.File)
+	}
+	// The report stays canonical after the late diagnostic.
+	before, _ := json.Marshal(r)
+	shuffled := r
+	canonicalizeReport(&shuffled)
+	after, _ := json.Marshal(shuffled)
+	if string(before) != string(after) {
+		t.Error("attaching a gap left the report out of canonical order")
+	}
+
+	// No gaps, no diagnostic: a clean extraction must not add noise.
+	var clean ReportData
+	attachExtractionGaps(&clean, "/tmp/x.tar.xz", nil)
+	if len(clean.Diagnostics) != 0 {
+		t.Errorf("a clean extraction added %d diagnostic(s)", len(clean.Diagnostics))
 	}
 }
 

@@ -20,7 +20,7 @@ func runCompare(pathA, pathB string, anonymize, genJSON bool) error {
 		fmt.Fprintf(os.Stderr, "[extract %3d%%] %s\n", pct, msg)
 	}
 
-	extractDirA, isArchiveA, err := resolveComparePath(pathA, extractProgress)
+	extractDirA, isArchiveA, gapsA, err := resolveComparePath(pathA, extractProgress)
 	if err != nil {
 		return fmt.Errorf("failed to resolve A: %w", err)
 	}
@@ -33,7 +33,7 @@ func runCompare(pathA, pathB string, anonymize, genJSON bool) error {
 		}
 	}()
 
-	extractDirB, isArchiveB, err := resolveComparePath(pathB, extractProgress)
+	extractDirB, isArchiveB, gapsB, err := resolveComparePath(pathB, extractProgress)
 	if err != nil {
 		return fmt.Errorf("failed to resolve B: %w", err)
 	}
@@ -48,6 +48,8 @@ func runCompare(pathA, pathB string, anonymize, genJSON bool) error {
 	}
 
 	result := CompareConfigsAnonymized(extractDirA, extractDirB, anonymize, progressFunc)
+	attachExtractionGaps(&result.A, pathA, gapsA)
+	attachExtractionGaps(&result.B, pathB, gapsB)
 
 	fmt.Print(buildCompareText(pathA, pathB, result))
 

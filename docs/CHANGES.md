@@ -1,5 +1,23 @@
 # Implementation Summary
 
+## 2026-12-10 — A file the archive skipped is named in the report
+
+* **The report could say "sssd.conf not found" when the extractor had skipped
+  it.** `extractArchiveToTemp` counted the skipped entries and wrote the count to
+  stderr only, so neither the JSON export nor the window could tell an absent
+  file from an unextracted one. The extractor now returns one `extractionGap`
+  per entry (name and reason: per-file limit, archive budget, cannot be created,
+  truncated copy) and `attachExtractionGaps` turns them into `Diagnostics` with
+  the archive path as `file`. The CLI, `App.Analyze` and both sides of the
+  comparison attach them; the report is canonicalized again because these
+  diagnostics arrive after the analysis.
+* The stderr line for a diagnostic no longer claims it comes from
+  "definitions": extraction gaps are not definition problems.
+* **Tests**: `TestExtractArchiveToTempGaps_ReportsTheSkippedEntry` (entry over a
+  lowered per-file limit is named, the file within the limit is still
+  extracted) and `TestAttachExtractionGapsAddsADiagnostic` (the gap reaches the
+  report, the report stays canonical, a clean extraction adds nothing).
+
 ## 2026-12-10 — Archive extraction has a total budget, not just a per-file one
 
 * **A bundle of many small files could still fill the disk.**
