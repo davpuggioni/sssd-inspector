@@ -1,5 +1,28 @@
 # Implementation Summary
 
+## 2026-12-10 — A rule with no scenario is now a test failure
+
+* **The corpus never said which rules it does not cover.** Every golden scenario
+  proves the rules it names; nothing noticed a rule that no manifest named, and
+  the coverage counts in this file are written by hand. `TestEveryRuleHasAScenario`
+  (`rule_coverage_test.go`) reads the rule IDs that appear as string literals in
+  the package sources and fails when no `expect.yaml` expects one to fire. Of the
+  65 IDs the sources carry, 45 fire somewhere in the corpus.
+* **Only `findings` count as coverage.** A rule that appears only in
+  `must_not_fire` stays uncovered: the scenario proved that it keeps quiet, not
+  that it works.
+* **Seven rules are exempt, each with a reason.** `log:log-error`,
+  `log:temporal-burst` and `log:kb-suggestion` fire from the log sweep, and no
+  bundle in the corpus carries the log they read. The four Samba rules
+  (`assessment:winbind:dual-resolution`, `assessment:idmap:sss-package-missing`,
+  `assessment:winbind:smbd-without-winbind`,
+  `assessment:winbind:machine-password-rotation`) have unit cases, but all four
+  Samba scenarios pin them in `must_not_fire`, so nothing makes them fire. The
+  test fails when an entry stops being true — the rule disappears from the
+  sources or a scenario starts expecting it — so the list cannot outlive the
+  gap. Literals that only look like rule IDs (graph node examples, source keys
+  such as `sequence:tls`) are exempt the same way.
+
 ## 2026-12-10 — The user-name guard has a log line to guard
 
 * **Half of the guard inspected nothing.** `TestAnonymizedCorpusIsSafeAnd
