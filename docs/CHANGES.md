@@ -1,5 +1,20 @@
 # Implementation Summary
 
+## 2026-12-10 — The user-name guard has a log line to guard
+
+* **Half of the guard inspected nothing.** `TestAnonymizedCorpusIsSafeAnd
+  StillUseful` collects user names from `simple_allow_users` and from `user=` /
+  `for user` log lines, but no scenario carried a log line in either form, so
+  the second half always found zero names. A guard with no data proves nothing.
+* **`pam-failure-user-in-log`** is a healthy bundle with one PAM line:
+  `PAM_AUTHINFO_UNAVAIL: pam_sss(sssd:auth): authentication failure; ...
+  user=alice`. The line is one the sweep recognises, so the account reaches the
+  report twice — in the timeline and in the SSSD log errors — and the guard
+  checks both copies. The corpus run went from 2 to 3 user names.
+* **The guard now fails if that mask moves.** Removing the `user=` rule from
+  `logUserNamePatterns` makes the corpus test fail on this scenario with
+  `still contains "alice"`; the rule is back in place.
+
 ## 2026-12-09 — The window smoke runs in CI
 
 * **A renderer could break and still merge.** `make smoke-gui` rendered the six

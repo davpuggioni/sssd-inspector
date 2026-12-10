@@ -1,0 +1,1 @@
+(2026-03-03 09:12:02): [sssd[pam]] [pam_sss] (0x0040): PAM_AUTHINFO_UNAVAIL: pam_sss(sssd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=client1 user=alice
