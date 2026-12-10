@@ -168,6 +168,43 @@ func TestCompareAcceptsArchivesAndCleansUp(t *testing.T) {
 	}
 }
 
+// TestCompareCleansUpAWhenBFails: A is extracted before B is even looked at.
+// When B cannot be resolved, A's extraction must still be removed — the goto
+// cleanup used to be registered only after both sides had succeeded.
+func TestCompareCleansUpAWhenBFails(t *testing.T) {
+	// The count below must see only this test's extractions, not those of
+	// another test running in the same temp directory.
+	t.Setenv("TMPDIR", t.TempDir())
+
+	dir := t.TempDir()
+	archiveA := filepath.Join(dir, "a.tar.xz")
+	writeTXZ(t, archiveA, []tarEntry{
+		{name: "basic-environment.txt", content: "Hostname: cmp-a.example.test\n"},
+		{name: "sssd.conf", content: "[sssd]\nservices = nss, pam\n"},
+	})
+	// A file that is not an archive makes the extraction fail on its own path,
+	// which is the other way B can stop the comparison.
+	corruptB := filepath.Join(dir, "b.tar.xz")
+	if err := os.WriteFile(corruptB, []byte("not an xz archive"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct{ name, b string }{
+		{"B missing", filepath.Join(dir, "missing.tar.xz")},
+		{"B is not an archive", corruptB},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before := countTempDirs(t)
+			if err := runCompare(archiveA, tc.b, false, false); err == nil {
+				t.Fatal("compare with an unusable B must fail")
+			}
+			if after := countTempDirs(t); after > before {
+				t.Errorf("A's extraction was left behind: %d temporary director(ies) after, %d before", after, before)
+			}
+		})
+	}
+}
+
 // countTempDirs counts the extraction directories the analyser creates, so a
 // leak shows up as a growing number instead of an invisible disk usage.
 func countTempDirs(t *testing.T) int {

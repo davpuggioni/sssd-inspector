@@ -24,14 +24,20 @@ func runCompare(pathA, pathB string, anonymize, genJSON bool) error {
 	if err != nil {
 		return fmt.Errorf("failed to resolve A: %w", err)
 	}
+	// A is already extracted here, so its cleanup is registered before B is
+	// resolved: when B fails, the function returns and nobody else would
+	// remove A's temp directory.
+	defer func() {
+		if isArchiveA {
+			os.RemoveAll(extractDirA)
+		}
+	}()
+
 	extractDirB, isArchiveB, err := resolveComparePath(pathB, extractProgress)
 	if err != nil {
 		return fmt.Errorf("failed to resolve B: %w", err)
 	}
 	defer func() {
-		if isArchiveA {
-			os.RemoveAll(extractDirA)
-		}
 		if isArchiveB {
 			os.RemoveAll(extractDirB)
 		}

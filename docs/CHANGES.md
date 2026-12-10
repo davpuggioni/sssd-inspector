@@ -1,5 +1,17 @@
 # Implementation Summary
 
+## 2026-12-10 — The compare mode removes A's extraction when B fails
+
+* **A leaked a temporary directory on every failed comparison.** `runCompare`
+  extracted A first, then resolved B, and registered the cleanup of both only
+  after B had succeeded. A path that does not exist, or a file that is not an
+  archive, returned early and left A's extracted tree in the temp directory.
+  A's cleanup is now registered as soon as A is resolved.
+* **Test**: `TestCompareCleansUpAWhenBFails` runs the real CLI path with a valid
+  archive A and two unusable B sides (missing, not an archive), and counts the
+  `sssd-inspector-*` directories before and after. With the cleanup disabled,
+  both subtests report the leak.
+
 ## 2026-12-10 — The report is the same bytes on every run
 
 * **The config findings followed Go's map iteration order.** The catalog
