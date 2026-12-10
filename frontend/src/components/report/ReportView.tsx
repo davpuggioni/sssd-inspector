@@ -64,16 +64,6 @@ export function ReportView({ report }: ReportViewProps) {
 
       <SystemInfoTable report={report} />
 
-      {diagnostics.length > 0 && (
-        <Section
-          title="Definition Problems (Skipped Input)"
-          headingClass="warn-header"
-          count={diagnostics.length}
-        >
-          <DiagnosticsList diagnostics={diagnostics} />
-        </Section>
-      )}
-
       {configFindings.length > 0 && (
         <Section
           title="Configuration Findings (with provenance)"
@@ -87,6 +77,18 @@ export function ReportView({ report }: ReportViewProps) {
       {problems.length > 0 && (
         <Section title="Critical Problems Detected" count={problems.length}>
           <LinesList items={problems} listClass="problem-list" />
+        </Section>
+      )}
+
+      {/* The definition files are the analyst's own input: their problems follow
+          the system's, so the reader meets the host's defects first. */}
+      {diagnostics.length > 0 && (
+        <Section
+          title="Definition Problems (Skipped Input)"
+          headingClass="warn-header"
+          count={diagnostics.length}
+        >
+          <DiagnosticsList diagnostics={diagnostics} />
         </Section>
       )}
 

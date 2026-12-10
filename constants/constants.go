@@ -7,7 +7,7 @@ import "time"
 const (
 	// App metadata
 	AppName    = "SSSD Inspector"
-	AppVersion = "0.2.8"
+	AppVersion = "0.2.9"
 
 	// Window dimensions
 	DefaultWindowWidth  = 1024

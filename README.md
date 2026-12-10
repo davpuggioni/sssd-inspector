@@ -6,24 +6,20 @@
 
 ## ✨ Features
 
-### What's new in 0.2.8
-- **The report says what it does not know**: a file the archive did not
-  extract is named in the report (`Not extracted: …`), every finding carries
-  `doc_version` (the SSSD documentation it was judged by), and a
-  `min_sssd_version` on a KB article is enforced.
-- **New rule `access:ldap-filter-ignored`**: `ldap_access_filter` on a domain
-  whose effective access provider does not read it (for example `id_provider =
-  ad` without `access_provider = ldap`) is now reported. SSSD ignores the
-  option there, so every authenticated user is granted access.
-- **Anonymization closes two gaps**: the Samba workgroup and the domain in
-  front of a qualified account (`CORP\user`) are redacted, and an anonymized
-  report no longer carries the path of the archive it was extracted from.
-- **Timelines**: a syslog stamp is no longer dated to next year when read just
-  after 1 January, an ISO stamp without a timezone is parsed, and a timestamp
-  without a year no longer depends on the month of the run.
-- **Fewer false alarms**: an option the catalog does not know is not called a
-  typo on a host newer than the catalog, and the health score charges each
-  finding once instead of twice.
+### What's new in 0.2.9
+- **The HTML report and the window read the same way**: the Event Timeline is
+  a section of the page (it used to render inside the contents list), and
+  Definition Problems follow the host's own problems, so a reader meets the
+  system's defects first.
+- **The Doc line names the documentation version**: `Doc: sssd-ldap(5) · SSSD
+  2.14.0 (2026-09-29)`, from one function per report, so the page and the
+  window cannot drift apart.
+- **The Hardware row prints one value**: a bundle with no hardware section
+  shows `Unknown` once instead of `Unknown Unknown` (and `[REDACTED]` once when
+  anonymized), in both reports.
+- **Smaller code, same behaviour**: one version comparison for KB articles and
+  the catalog, a clearer redaction of `CORP\user`, and a per-file limit message
+  that always states the real limit.
 
 ### License
 
@@ -666,7 +662,7 @@ The application supports YAML-based configuration in multiple locations (checked
 # SSSD Inspector Configuration
 app:
   name: "SSSD Inspector"
-  version: "0.2.8"
+  version: "0.2.9"
 
 analysis:
   max_file_size: "100MB"

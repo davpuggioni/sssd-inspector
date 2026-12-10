@@ -1,5 +1,59 @@
 # Implementation Summary
 
+## 2026-12-10 — Version 0.2.9
+
+* The HTML report and the window now read in the same order, print the
+  documentation version in a finding's provenance line, and print the hardware
+  value once (details below, 2026-12-10).
+* The version is bumped to **0.2.9** in `constants.AppVersion`, `config.yaml`,
+  `README.md` and `docs/configuration.md`; no behavior changed with the bump.
+
+## 2026-12-10 — Review of the 0.2.8 session: four smaller versions of the same code
+
+* **`redactQualifiedNames` read its own match back.** It searched the match again
+  with `FindStringSubmatchIndex` and juggled four array offsets. It now takes the
+  submatches, and the pattern's comment names the groups it really has (2 is the
+  whole `CORP\alice` token, not the domain). No behaviour change.
+* **Two copies of "compare major.minor".** The curated-article minimum and the
+  catalog release each had their own `if major != …` pair. `compareVersionLines`
+  in `kb.go` is the one comparison, and both callers read as a sentence
+  (`>= 0`, `> 0`).
+* **The per-file limit message could say "0 GiB".** The text divided the limit by
+  1 GiB, so a limit lowered below that (as `loaders_test.go` does) printed zero.
+  It now prints the limit in bytes, which is always true.
+* **The determinism test carried its own timestamp reader.**
+  `referenceInstant` re-implemented the syslog year rule to re-derive an order
+  that `TestCanonicalizeTimelineUsesTheParsedInstant` already pins with a fixed
+  clock. The scenario test now checks what only it can: all four stamp shapes
+  survive the pipeline and the undated row stays last.
+* **A catalog test named one version as "newer".** `2.15.1` was written into
+  `config_catalog_test.go`, so the case would invert the day the catalog is
+  regenerated from a newer documentation set. Both neighbours now come from
+  `catalog.Version`.
+
+## 2026-12-10 — The event timeline is a section, and both reports read the same way
+
+* **The Event Timeline rendered inside the contents list.** Its heading and table
+  sat between the `<li>` items of the `<ul>`, so the table appeared under
+  "Contents" and before "Triage", and every link after it came out of the list.
+  The block moved to where its own link points: after the definition problems.
+  The contents list is now only links, and its clustering links follow the page.
+* **The Doc line was built twice.** The template carried a nested
+  `{{if .DocRef}}{{if .DocVersion}}…{{else if .DocVersion}}…{{end}}{{end}}`. One
+  `docLabel` in `report.go` now owns the format, like `docLabel` in the window, so
+  the two reports cannot drift apart.
+* **The window still showed `Unknown Unknown`.** `SystemInfoTable` printed the
+  manufacturer and the model as they came. It now uses `hardwareLabel`, the same
+  rule as the HTML row and the test above it.
+* **The window listed the definition problems before the system's problems.** The
+  section moved after "Critical Problems Detected", in the order the HTML report
+  now uses.
+* **Tests**: the Doc test counted nothing before (it searched for the message and
+  the field on one line); it now requires the field exactly twice.
+  `TestDefinitionProblemsFollowTheFindings` also pins the timeline outside the
+  contents list and after the definition problems. Two React tests duplicated
+  the `docLabel` cases and are gone; one test covers the hardware row.
+
 ## 2026-12-10 — The HTML report lists the system's defects before the definition problems
 
 * **Definition Problems sat between the timeline details and the findings.** A

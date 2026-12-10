@@ -5,6 +5,7 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -717,14 +718,21 @@ func TestUnknownOptionOnANewerHostNamesTheCatalogLimit(t *testing.T) {
 		t.Fatalf("the embedded catalog has no version: %v", err)
 	}
 
+	// The two neighbours come from the catalog's own version, so the case stays
+	// valid when the catalog is regenerated from a newer documentation set.
+	major, minor, ok := parseKBVersion(catalog.Version)
+	if !ok || minor == 0 {
+		t.Fatalf("cannot read the catalog version %q", catalog.Version)
+	}
+	line := func(maj, min int) string { return fmt.Sprintf("sssd-%d.%d.0-1.1.x86_64", maj, min) }
 	cases := []struct {
 		name     string
 		packages []string
 		want     string
 	}{
-		{"older host", []string{"sssd-2.9.5-150500.4.3.1.x86_64"}, "catalog:unknown-option"},
-		{"same release", []string{"sssd-" + catalog.Version + "-1.1.x86_64"}, "catalog:unknown-option"},
-		{"newer host", []string{"sssd-2.15.1-150600.1.1.x86_64"}, "catalog:option-newer-than-catalog"},
+		{"older host", []string{line(major, minor-1)}, "catalog:unknown-option"},
+		{"same release", []string{line(major, minor)}, "catalog:unknown-option"},
+		{"newer host", []string{line(major, minor+1)}, "catalog:option-newer-than-catalog"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

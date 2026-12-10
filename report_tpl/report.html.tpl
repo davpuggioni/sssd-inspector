@@ -115,21 +115,8 @@
 			<li><a href="#findings">Findings &amp; Problems</a></li>
 			{{if .Diagnostics}}<li><a href="#definitions">Definition Problems ({{len .Diagnostics}})</a></li>{{end}}
 			{{if .Timeline}}<li><a href="#timeline">Event Timeline ({{timelineTotal .Timeline}} occurrence(s), {{len .Timeline}} shown)</a></li>{{end}}
-			{{if .Timeline}}
-	<h2 id="timeline">Event Timeline</h2>
-	<div style="margin-bottom: 20px; max-width: 900px;">
-		<div class="timeline-note">{{timelineTotal .Timeline}} total occurrence(s) across {{len .Timeline}} distinct event row(s). Repeats of the same diagnostic event are collapsed into one row with a count (P7 bounded timeline); showing the first {{timelineShown .Timeline}}.</div>
-		<table class="timeline-table">
-			<tr><th>Timestamp</th><th>Event</th><th>Occurrences</th></tr>
-			{{range timelinePreview .Timeline}}
-			<tr><td class="ts">{{.Timestamp}}</td><td>{{.Message}}{{if .RawLog}}<div class="timeline-note">{{.RawLog}}</div>{{end}}</td><td class="count">{{occurrenceCount .}}</td></tr>
-			{{end}}
-		</table>
-	</div>
-	{{end}}
-
-	{{if .TemporalClusters}}<li><a href="#clusters">Temporal Clusters</a></li>{{end}}
 			{{if or .MatchedTIDs .KBSuggestions}}<li><a href="#kb">Knowledge Base</a></li>{{end}}
+			{{if .TemporalClusters}}<li><a href="#clusters">Temporal Clusters</a></li>{{end}}
 			{{if not $graph.Empty}}<li><a href="#correlation-graph">Correlation Graph ({{$graph.Nodes}} node(s), {{$graph.Edges}} relationship(s))</a></li>{{end}}
 		</ul>
 	</nav>
@@ -152,7 +139,6 @@
 		</div>
 	</div>
 
-	{{$rows := rootBreakdown .}}
 	{{if $rows}}
 	<h2 id="incidents">Root-Cause Incidents</h2>
 	<div style="margin-bottom: 20px; max-width: 900px;">
@@ -302,12 +288,12 @@
 		{{range .ConfigFindings}}
 			<div class="finding {{sevClass .Severity}}">
 				<div class="headline">{{.Message}}</div>
-				<div class="finding-meta">Source: {{.SourcePath}} | Key: {{.SourceKey}} | Line: {{if gt .SourceLine 0}}{{.SourceLine}}{{else}}n/a{{end}}{{if .RuleID}} | Rule: <code>{{.RuleID}}</code>{{end}}{{if .Confidence}} | Confidence: {{.Confidence}}{{end}}{{if .DocRef}} | Doc: {{.DocRef}}{{if .DocVersion}} · SSSD {{.DocVersion}}{{end}}{{else if .DocVersion}} | Doc: SSSD {{.DocVersion}}{{end}}{{if .Evidence}}<br/>Evidence: <code>{{.Evidence}}</code>{{end}}</div>
+				<div class="finding-meta">Source: {{.SourcePath}} | Key: {{.SourceKey}} | Line: {{if gt .SourceLine 0}}{{.SourceLine}}{{else}}n/a{{end}}{{if .RuleID}} | Rule: <code>{{.RuleID}}</code>{{end}}{{if .Confidence}} | Confidence: {{.Confidence}}{{end}}{{with docLabel .DocRef .DocVersion}} | Doc: {{.}}{{end}}{{if .Evidence}}<br/>Evidence: <code>{{.Evidence}}</code>{{end}}</div>
 			</div>
 		{{end}}
 	{{end}}
 
-		{{if .Diagnostics}}
+	{{if .Diagnostics}}
 	<h2 id="definitions">Definition Problems (Skipped Input)</h2>
 	<div class="timeline-note" style="margin-bottom: 0.8em;">The following definition files were loaded with problems and skipped or partially applied. Fix them so the analysis includes your custom checks.</div>
 	{{range .Diagnostics}}
@@ -316,6 +302,19 @@
 		<div class="finding-meta">Source: {{.File}}{{if .Line}} | Line: {{.Line}}{{end}}</div>
 	</div>
 	{{end}}
+	{{end}}
+
+	{{if .Timeline}}
+	<h2 id="timeline">Event Timeline</h2>
+	<div style="margin-bottom: 20px; max-width: 900px;">
+		<div class="timeline-note">{{timelineTotal .Timeline}} total occurrence(s) across {{len .Timeline}} distinct event row(s). Repeats of the same diagnostic event are collapsed into one row with a count (P7 bounded timeline); showing the first {{timelineShown .Timeline}}.</div>
+		<table class="timeline-table">
+			<tr><th>Timestamp</th><th>Event</th><th>Occurrences</th></tr>
+			{{range timelinePreview .Timeline}}
+			<tr><td class="ts">{{.Timestamp}}</td><td>{{.Message}}{{if .RawLog}}<div class="timeline-note">{{.RawLog}}</div>{{end}}</td><td class="count">{{occurrenceCount .}}</td></tr>
+			{{end}}
+		</table>
+	</div>
 	{{end}}
 
 	{{if .MACDenialExamples}}

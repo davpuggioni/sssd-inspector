@@ -95,7 +95,7 @@ func extractArchiveToTempGaps(archivePath string, progressFunc func(string, int)
 			// Prevent Zip/Tar Bombs: one file, and the archive as a whole.
 			if hdr.Size > maxFileSize {
 				skippedFiles++
-				gaps = append(gaps, extractionGap{fileName, fmt.Sprintf("larger than the %d GiB per-file limit", maxFileSize>>30)})
+				gaps = append(gaps, extractionGap{fileName, fmt.Sprintf("larger than the %d-byte per-file limit", maxFileSize)})
 				continue
 			}
 			if extracted+hdr.Size > maxTotalExtractedSize {

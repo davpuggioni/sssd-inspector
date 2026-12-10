@@ -219,10 +219,10 @@ func TestFindingMetaShowsTheDocVersion(t *testing.T) {
 	if !strings.Contains(html, "Doc: SSSD 2.14.0 (2026-09-29)") {
 		t.Error("a finding with a version but no man page must still show the version")
 	}
-	for _, line := range strings.Split(html, "\n") {
-		if strings.Contains(line, "without documentation") && strings.Contains(line, "Doc:") {
-			t.Errorf("a finding with no documentation shows an empty Doc field: %s", strings.TrimSpace(line))
-		}
+	// Two of the three findings carry documentation, so the field appears twice:
+	// the third would print an empty one.
+	if got := strings.Count(html, "Doc:"); got != 2 {
+		t.Errorf("the Doc field appears %d time(s), want 2", got)
 	}
 }
 
@@ -276,6 +276,7 @@ func TestDefinitionProblemsFollowTheFindings(t *testing.T) {
 	report := ReportData{
 		Problems:    []string{"No nameservers configured"},
 		Diagnostics: []Diagnostic{{File: "/tmp/rules.yaml", Line: 4, Message: "rule #1: missing name, skipped"}},
+		Timeline:    []TimelineEvent{{Timestamp: "2026-03-03 09:12:02", Message: "ldap_sasl_interactive_bind_s failed"}},
 	}
 	path := filepath.Join(t.TempDir(), "report.html")
 	if err := writeHTMLReportFile(report, path); err != nil {
@@ -288,12 +289,25 @@ func TestDefinitionProblemsFollowTheFindings(t *testing.T) {
 	html := string(data)
 
 	findings := strings.Index(html, "Actionable Problems Found")
-	definitions := strings.Index(html, "Definition Problems (Skipped Input)")
+	definitions := strings.Index(html, "<h2 id=\"definitions\">")
 	if findings < 0 || definitions < 0 {
 		t.Fatalf("a section is missing (findings=%d, definitions=%d)", findings, definitions)
 	}
 	if definitions < findings {
 		t.Error("Definition Problems still comes before the findings")
+	}
+	// The Event Timeline is a section of the page, not an item of the contents
+	// list: its heading used to render inside the <ul>.
+	navEnd := strings.Index(html, "</nav>")
+	timeline := strings.Index(html, "<h2 id=\"timeline\">")
+	if timeline < 0 {
+		t.Fatal("the timeline section is missing")
+	}
+	if timeline < navEnd {
+		t.Error("the timeline section still renders inside the contents list")
+	}
+	if timeline < definitions {
+		t.Error("the timeline section does not follow the definition problems")
 	}
 	// The contents list keeps the same order, so the links match the page.
 	if toc := strings.Index(html, `href="#definitions"`); toc < 0 || toc < strings.Index(html, `href="#findings"`) {

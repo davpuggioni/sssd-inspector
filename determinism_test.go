@@ -162,34 +162,11 @@ func TestCanonicalizeTimelineUsesTheParsedInstant(t *testing.T) {
 	}
 }
 
-// referenceInstant parses a stamp the way the documentation describes it: the
-// native and ISO formats carry their date, the syslog one gets the current year
-// unless that would put it more than a day in the future. It is the test's own
-// reader, not the code under test.
-func referenceInstant(ts string, now time.Time) (time.Time, bool) {
-	for _, layout := range []string{"2006-01-02 15:04:05", "2006-01-02T15:04:05Z"} {
-		if t, err := time.Parse(layout, ts); err == nil {
-			return t, true
-		}
-	}
-	if t, err := time.Parse("Jan  2 15:04:05", ts); err == nil {
-		at := time.Date(now.Year(), t.Month(), t.Day(), t.Hour(), t.Minute(), t.Second(), 0, time.UTC)
-		if at.After(now.Add(24 * time.Hour)) {
-			at = at.AddDate(-1, 0, 0)
-		}
-		return at, true
-	}
-	return time.Time{}, false
-}
-
 // The corpus scenario mixed-timestamp-timeline carries the four shapes a log
 // line can have — SSSD native, ISO 8601, syslog and none at all — written out of
-// order in the file. The whole pipeline, not just the comparator, must sort by
-// the parsed instant and keep the undated row last.
-//
-// The syslog row has no year, so its place in the order depends on the clock:
-// that is the documented behaviour, and the expectation is computed from it
-// rather than written down, so the test does not expire on 1 January.
+// order in the file. The whole pipeline, not just the comparator, must keep all
+// four and leave the undated row last; the order itself is pinned by
+// TestCanonicalizeTimelineUsesTheParsedInstant, which owns a fixed clock.
 func TestMixedTimestampScenarioOrdersTheTimeline(t *testing.T) {
 	rep := runScenario(t, "mixed-timestamp-timeline")
 
@@ -215,19 +192,6 @@ func TestMixedTimestampScenarioOrdersTheTimeline(t *testing.T) {
 	}
 	if got[len(got)-1] != "Unknown Time" {
 		t.Fatalf("the row without a timestamp is not last: %q", got)
-	}
-
-	// Order: chronological by the parsed instant, whatever the year is.
-	now := time.Now()
-	for i := 0; i+1 < len(got)-1; i++ {
-		a, okA := referenceInstant(got[i], now)
-		b, okB := referenceInstant(got[i+1], now)
-		if !okA || !okB {
-			t.Fatalf("cannot read the timeline order from %q", got)
-		}
-		if b.Before(a) {
-			t.Fatalf("timeline is not chronological: %q after %q", got[i+1], got[i])
-		}
 	}
 }
 

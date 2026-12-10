@@ -666,8 +666,8 @@ var logUserNamePatterns = []*regexp.Regexp{
 // name: "logs\report.txt" and "\\server\share" are not accounts, and a
 // leading backslash never starts a domain.
 //
-// Submatches: 1 is the character before the token (kept), 2 the domain, 3 the
-// account.
+// Submatches: 1 is the character before the token (kept), 2 the whole qualified
+// name ("CORP\alice") and 3 the account alone.
 var qualifiedUserNamePattern = regexp.MustCompile(`(^|[^A-Za-z0-9.\\-])((?:[A-Z][A-Z0-9-]{1,14}|[A-Za-z0-9][A-Za-z0-9.-]*\.[A-Za-z0-9-]+)\\+([A-Za-z0-9][A-Za-z0-9._-]*))`)
 
 // redactUserNames hides the accounts the log excerpts and the findings quote.
@@ -691,18 +691,17 @@ func redactUserNames(s string) string {
 // nothing.
 func redactQualifiedNames(s string) string {
 	return qualifiedUserNamePattern.ReplaceAllStringFunc(s, func(match string) string {
-		loc := qualifiedUserNamePattern.FindStringSubmatchIndex(match)
-		if loc == nil || loc[4] < 0 {
+		parts := qualifiedUserNamePattern.FindStringSubmatch(match)
+		if parts == nil {
 			return match
 		}
-		// Submatch 2 is the whole qualified name: split it on the last
-		// backslash, because the domain is what comes before it.
-		qualified := match[loc[4]:loc[5]]
-		cut := strings.LastIndex(qualified, `\`)
+		// The domain is what comes before the last backslash of the token.
+		domain, account := parts[2], parts[3]
+		cut := strings.LastIndexByte(domain, '\\')
 		if cut <= 0 {
 			return match
 		}
-		domain, account := qualified[:cut], qualified[cut+1:]
+		domain = domain[:cut]
 		placeholder := constants.WorkgroupReplacement
 		if strings.Contains(domain, ".") {
 			placeholder = constants.DomainReplacement
@@ -713,7 +712,8 @@ func redactQualifiedNames(s string) string {
 		if !strings.HasPrefix(strings.ToUpper(account), "REDACTED") {
 			account = redactedUserMarker
 		}
-		return match[:loc[4]] + domain + `\` + account + match[loc[5]:]
+		// The token ends the match, so what precedes it is the kept prefix.
+		return match[:len(match)-len(parts[2])] + domain + `\` + account
 	})
 }
 

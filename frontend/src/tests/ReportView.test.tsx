@@ -23,6 +23,12 @@ describe('ReportView', () => {
     expect(within(section as HTMLElement).getByText(/\/home\/u\/\.sssd-inspector\/rules\.yaml:4/)).toBeInTheDocument();
   });
 
+  it('prints a shared hardware value once', () => {
+    const { container } = render(<ReportView report={makeReport({ hardware_manufacturer: 'Unknown', hardware_model: 'Unknown' })} />);
+    expect(container.textContent).toContain('HardwareUnknown');
+    expect(container.textContent).not.toContain('Unknown Unknown');
+  });
+
   it('shows configuration findings with provenance', () => {
     render(<ReportView report={makeReport()} />);
     expect(screen.getByText(/Configuration Findings/)).toBeInTheDocument();

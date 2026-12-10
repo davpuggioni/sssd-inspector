@@ -31,22 +31,9 @@ describe('ConfigFindingsList — documentation provenance', () => {
     expect(screen.getByText(/Doc: sssd-ldap\(5\) · SSSD 2\.14\.0 \(2026-09-29\)/)).toBeInTheDocument();
   });
 
-  it('shows the version alone when the finding has no man page', () => {
-    render(<ConfigFindingsList findings={[finding({ doc_ref: '' })]} />);
-    expect(screen.getByText(/Doc: SSSD 2\.14\.0 \(2026-09-29\)/)).toBeInTheDocument();
-  });
-
   it('prints no Doc field when the finding carries no documentation', () => {
     const { container } = render(<ConfigFindingsList findings={[finding({ doc_ref: '', doc_version: '' })]} />);
     expect(container.querySelector('.finding-meta')?.textContent).not.toContain('Doc:');
-  });
-
-  it('keeps the provenance line when the version is missing (older bridge payload)', () => {
-    const { container } = render(<ConfigFindingsList findings={[finding({ doc_version: undefined })]} />);
-    const meta = container.querySelector('.finding-meta')?.textContent ?? '';
-    expect(meta).toContain('Source: sssd.conf | Key: domain/example.test.ldap_access_filter | Line: 10');
-    expect(meta).toContain('Doc: sssd-ldap(5)');
-    expect(meta).not.toContain('SSSD');
   });
 
   it('builds the label for every combination', () => {

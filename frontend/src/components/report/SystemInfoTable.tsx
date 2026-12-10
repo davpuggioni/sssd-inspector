@@ -137,6 +137,18 @@ function SambaRows({ samba }: { samba: NonNullable<ReportData['samba']> }) {
   );
 }
 
+// hardwareLabel prints the manufacturer and the model once when they are the
+// same, and "Unknown" when the supportconfig carried neither. "Unknown Unknown"
+// reads like a fault of the window instead of missing data. It mirrors
+// hardwareLabel in report.go, so both reports answer the same question.
+export function hardwareLabel(manufacturer?: string, model?: string): string {
+  const make = manufacturer?.trim() ?? '';
+  const name = model?.trim() ?? '';
+  if (!make && !name) return 'Unknown';
+  if (!name || make.toLowerCase() === name.toLowerCase()) return make || name;
+  return `${make} ${name}`;
+}
+
 export interface SystemInfoTableProps {
   report: ReportData;
 }
@@ -151,7 +163,7 @@ export function SystemInfoTable({ report }: SystemInfoTableProps) {
         <tr><th>OS Release</th><td>{report.sles_release || 'Unknown'}</td></tr>
         <tr><th>Kernel Version</th><td>{report.kernel_version || 'Unknown'}</td></tr>
         <tr><th>SCC Status</th><td>{report.scc_status || 'Unknown'}</td></tr>
-        <tr><th>Hardware</th><td>{report.hardware_manufacturer} {report.hardware_model}</td></tr>
+        <tr><th>Hardware</th><td>{hardwareLabel(report.hardware_manufacturer, report.hardware_model)}</td></tr>
         <tr>
           <th>Virtualization</th>
           <td>{report.hypervisor || 'Unknown'} (Identity: {report.virtual_identity || 'Unknown'})</td>

@@ -280,9 +280,30 @@ func hardwareLabel(manufacturer, model string) string {
 	return m + " " + model
 }
 
+// docLabel names the documentation behind a finding: the man page and the
+// version of the catalog that judged it, for example
+// "sssd-ldap(5) · SSSD 2.14.0 (2026-09-29)". The same man page a year later says
+// something else, so the page alone cannot tell an option that does not exist
+// from one newer than the catalog. It returns "" when the finding carries
+// neither, and the caller then prints no Doc field at all.
+func docLabel(ref, version string) string {
+	ref = strings.TrimSpace(ref)
+	version = strings.TrimSpace(version)
+	switch {
+	case ref != "" && version != "":
+		return ref + " · SSSD " + version
+	case ref != "":
+		return ref
+	case version != "":
+		return "SSSD " + version
+	}
+	return ""
+}
+
 func writeHTMLReportFile(report ReportData, filename string) error {
 	t, err := template.New("report").Funcs(template.FuncMap{
 		"hardwareLabel":    hardwareLabel,
+		"docLabel":         docLabel,
 		"sambaStatus":      sambaStatusText,
 		"sambaService":     sambaServiceText,
 		"sambaVerdict":     sambaVerdictText,

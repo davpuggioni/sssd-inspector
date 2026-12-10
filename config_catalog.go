@@ -310,10 +310,7 @@ func hostSSSDIsNewerThanCatalog(report *ReportData) (bool, string) {
 	if major == 0 && minor == 0 {
 		return false, cat.Version
 	}
-	if major != catMajor {
-		return major > catMajor, cat.Version
-	}
-	return minor > catMinor, cat.Version
+	return compareVersionLines(major, minor, catMajor, catMinor) > 0, cat.Version
 }
 
 // reportUnknownOption emits the typo finding, including the closest known

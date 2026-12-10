@@ -2,6 +2,7 @@
 package main
 
 import (
+	"cmp"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -321,6 +322,18 @@ func parseKBVersion(v string) (major, minor int, ok bool) {
 	return major, minor, true
 }
 
+// compareVersionLines orders two major.minor pairs: -1, 0 or 1. Only the
+// release line counts, because a curated article names "2.9" and not an errata
+// level.
+func compareVersionLines(aMajor, aMinor, bMajor, bMinor int) int {
+	switch {
+	case aMajor != bMajor:
+		return cmp.Compare(aMajor, bMajor)
+	default:
+		return cmp.Compare(aMinor, bMinor)
+	}
+}
+
 // articleAppliesToSSSDVersion reports whether a curated article can apply to the
 // analysed host. An article with no minimum applies everywhere, and so does one
 // whose minimum cannot be read: a typo in the corpus must not silence it. When
@@ -331,10 +344,7 @@ func articleAppliesToSSSDVersion(article *TIDArticle, hostMajor, hostMinor int) 
 	if !ok || (hostMajor == 0 && hostMinor == 0) {
 		return true
 	}
-	if hostMajor != wantMajor {
-		return hostMajor > wantMajor
-	}
-	return hostMinor >= wantMinor
+	return compareVersionLines(hostMajor, hostMinor, wantMajor, wantMinor) >= 0
 }
 
 // matchKBArticles loads KB articles (embedded + external overrides) and correlates
