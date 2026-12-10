@@ -63,8 +63,10 @@
   stamp at the end.
 * **Tests**: `TestCanonicalizeTimelineUsesTheParsedInstant` mixes all four
   forms; `TestScenarioTimelinesAreChronological` checks every scenario. The
-  corpus, however, only contains native timestamps, so the mixed-format case is
-  covered by the unit test alone.
+  corpus scenario `mixed-timestamp-timeline` carries one line per format — SSSD
+  native, ISO 8601, syslog and one with no date — written out of order, and
+  `TestMixedTimestampScenarioOrdersTheTimeline` pins the order the full pipeline
+  produces for it: 09:10, 09:25, 09:40, undated last.
 * **Corpus regenerated**: 8 manifests now also pin the graph-only rules the
   renderer writes (`log:log-error`, `log:kb-suggestion`): the earlier commit
   that taught the renderer to emit `graph_findings` had not been applied to

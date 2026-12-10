@@ -152,6 +152,28 @@ func TestCanonicalizeTimelineUsesTheParsedInstant(t *testing.T) {
 	}
 }
 
+// The corpus scenario mixed-timestamp-timeline carries the four shapes a log
+// line can have — SSSD native, ISO 8601, syslog and none at all — written out of
+// order in the file. The whole pipeline, not just the comparator, must sort by
+// the parsed instant and keep the undated row last.
+func TestMixedTimestampScenarioOrdersTheTimeline(t *testing.T) {
+	rep := runScenario(t, "mixed-timestamp-timeline")
+
+	want := []string{
+		"2026-03-03 09:10:00",  // SSSD native
+		"Mar  3 09:25:00",      // syslog (the year comes from the clock)
+		"2026-03-03T09:40:00Z", // ISO 8601
+		"Unknown Time",         // the line has no timestamp at all
+	}
+	got := make([]string, len(rep.Timeline))
+	for i, ev := range rep.Timeline {
+		got[i] = ev.Timestamp
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("timeline = %q, want %q", got, want)
+	}
+}
+
 // Every scenario must come out in chronological order, whatever timestamp
 // formats its logs use, and the rows without a parsable stamp must be last.
 func TestScenarioTimelinesAreChronological(t *testing.T) {
