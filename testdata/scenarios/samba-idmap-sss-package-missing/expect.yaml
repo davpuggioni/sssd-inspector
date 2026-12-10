@@ -1,0 +1,12 @@
+id: samba-idmap-sss-package-missing
+title: idmap config sss senza il pacchetto sssd-winbind-idmap
+notes: 'Difetto iniettato: smb.conf delega il dominio a idmap_sss, ma rpm.txt non elenca sssd-winbind-idmap: winbind non puo caricare idmap/sss.so e mappa gli account fuori dallo spazio ID di SSSD.'
+findings:
+  - rule_id: assessment:idmap:sss-package-missing
+    severity: error
+    min_count: 1
+graph_node_kinds:
+  - entity=3
+  - finding=1
+graph_edge_shapes:
+  - entity_to_entity:entity->entity=3

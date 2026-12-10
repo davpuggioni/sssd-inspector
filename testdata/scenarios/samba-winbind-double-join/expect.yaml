@@ -1,0 +1,15 @@
+id: samba-winbind-double-join
+title: 'Host iscritto due volte: sss e winbind risolvono lo stesso dominio, e nessuno sincronizza la macchina'
+notes: 'Difetto iniettato: nsswitch consulta sss e winbind per passwd e group, quindi lo stesso account AD prende due UID; e smb.conf non scrive il keytab (kerberos method = secrets only) mentre SSSD non aggiorna secrets.tdb, quindi ogni rotazione del machine account invalida l''altro daemon.'
+findings:
+  - rule_id: assessment:winbind:dual-resolution
+    severity: error
+    min_count: 1
+  - rule_id: assessment:winbind:machine-password-rotation
+    severity: warning
+    min_count: 1
+graph_node_kinds:
+  - entity=3
+  - finding=2
+graph_edge_shapes:
+  - entity_to_entity:entity->entity=3

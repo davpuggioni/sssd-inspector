@@ -1,5 +1,26 @@
 # Implementation Summary
 
+## 2026-12-10 — Every rule has a scenario of its own
+
+* **The exception map is gone.** `rule_coverage_test.go` still listed four
+  Samba rules: each had unit cases, but all four Samba scenarios pinned it in
+  `must_not_fire`, so nothing made it fire. Three scenarios now do, and the map
+  went with them, together with the staleness check and the empty-reason check
+  that only existed to police it.
+* **`samba-winbind-double-join`**: nsswitch consults `sss` and `winbind` for the
+  same identity databases, and `kerberos method = secrets only` leaves the
+  machine account to nobody. Fires `assessment:winbind:dual-resolution` and
+  `assessment:winbind:machine-password-rotation`.
+* **`samba-idmap-sss-package-missing`**: smb.conf delegates the domain to
+  `idmap_sss` while `rpm.txt` does not list `sssd-winbind-idmap`. Fires
+  `assessment:idmap:sss-package-missing`.
+* **`samba-smbd-without-winbind`**: an AD member configuration with
+  `winbind.service` inactive. Fires `assessment:winbind:smbd-without-winbind`.
+* **Nothing is exempt any more.** The corpus now carries 52 of the 65 ID-shaped
+  literals in the sources; the 13 left are not rules at all — graph node
+  examples, evidence keys such as `sequence:tls`, and the shapes printed in two
+  comments. A rule the corpus does not make fire fails the test.
+
 ## 2026-12-10 — The log-only rules are covered by a scenario now
 
 * **Three rules could never be expected.** A temporal burst, a log error and a

@@ -1,0 +1,12 @@
+id: samba-smbd-without-winbind
+title: 'smbd in config AD senza winbind: le sessioni SMB non hanno chi autentica'
+notes: 'Difetto iniettato: smb.conf dichiara un dominio AD e winbind.service e inattivo, quindi dalla 4.8 smbd non ha un daemon a cui delegare l''autenticazione SMB; SSSD risolve gli utenti ma i login alle share falliscono.'
+findings:
+  - rule_id: assessment:winbind:smbd-without-winbind
+    severity: warning
+    min_count: 1
+graph_node_kinds:
+  - entity=3
+  - finding=1
+graph_edge_shapes:
+  - entity_to_entity:entity->entity=3

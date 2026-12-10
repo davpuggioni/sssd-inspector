@@ -12,8 +12,9 @@ package main
 //
 // The scan reads the rule IDs that appear as string literals in the package
 // sources. A rule ID reaches its finding as a literal today, so a new rule
-// passes through the scan; one assembled by concatenation would escape it, and
-// the two lists below are the only exceptions it knows.
+// passes through the scan; one assembled by concatenation would escape it.
+// Every rule needs a scenario: there is no exception list, so a covered rule is
+// covered by the corpus and by nothing else.
 
 import (
 	"os"
@@ -37,19 +38,6 @@ var notRules = map[string]bool{
 	"rule:...":                  true, // a comment on the severity of YAML rules
 }
 
-// uncoveredRules lists the rules that no scenario expects, each with the reason
-// it is not covered. Like the corpus' own known_gaps this is debt on show, not
-// a waiver: an entry with no reason fails the test, and so does an entry that
-// stopped being true, so the list cannot outlive the gap it describes.
-var uncoveredRules = map[string]string{
-	// The four Samba rules have unit cases but no scenario that makes them
-	// fire: all four Samba scenarios pin them in must_not_fire.
-	"assessment:winbind:dual-resolution":           "every Samba scenario pins it as silent; no bundle resolves one domain through sss and winbind at once",
-	"assessment:idmap:sss-package-missing":         "every Samba scenario pins it as silent; no bundle maps a domain with the sss backend",
-	"assessment:winbind:smbd-without-winbind":      "every Samba scenario pins it as silent; every bundle runs smbd and winbind together",
-	"assessment:winbind:machine-password-rotation": "every Samba scenario pins it as silent; every bundle syncs the machine account with the system keytab",
-}
-
 // TestEveryRuleHasAScenario fails when the code can emit a rule that no
 // scenario expects to fire.
 func TestEveryRuleHasAScenario(t *testing.T) {
@@ -62,29 +50,14 @@ func TestEveryRuleHasAScenario(t *testing.T) {
 	for id, file := range sources {
 		// A timeline finding keeps its evidence in a source key such as
 		// "sequence:tls"; the rule it reports is the correlate:* one.
-		if notRules[id] || strings.HasPrefix(id, "sequence:") || corpus[id] || uncoveredRules[id] != "" {
+		if notRules[id] || strings.HasPrefix(id, "sequence:") || corpus[id] {
 			continue
 		}
-		t.Errorf("%s (%s): the code can emit this rule but no scenario expects it — add an input that triggers it, or list it in uncoveredRules with the reason",
+		t.Errorf("%s (%s): the code can emit this rule but no scenario expects it — add an input that triggers it",
 			id, file)
 	}
 
-	// An entry that no longer describes reality hides the next gap: a moved
-	// rule would be skipped, a covered one would hide that it is covered.
-	for id, reason := range uncoveredRules {
-		if strings.TrimSpace(reason) == "" {
-			t.Errorf("uncoveredRules[%q] has no reason: an unexplained exemption is a silent waiver", id)
-		}
-		if _, ok := sources[id]; !ok {
-			t.Errorf("uncoveredRules lists %q, which no source emits any more: remove the entry", id)
-		}
-		if corpus[id] {
-			t.Errorf("uncoveredRules lists %q, which a scenario expects now: remove the entry", id)
-		}
-	}
-
-	t.Logf("%d rule(s) in the sources, %d in the corpus, %d listed as uncovered",
-		len(sources), len(corpus), len(uncoveredRules))
+	t.Logf("%d rule(s) in the sources, %d in the corpus", len(sources), len(corpus))
 }
 
 // sourceRuleIDs collects the rule IDs that appear as string literals in the
