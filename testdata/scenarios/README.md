@@ -43,6 +43,10 @@ findings:
   - rule_id: correlate:krb5-realm-mismatch
     severity: critical            # warning | error | critical
     min_count: 1                  # una regola per dominio può sparare più volte
+graph_findings:                   # regole che vivono solo nel grafo, mai nei finding
+  - rule_id: log:log-error        # burst temporali, errori di log, suggerimenti KB
+    severity: warning
+    min_count: 3
 problems: ["sottostringa attesa in report.Problems"]
 warnings: ["sottostringa attesa in report.Warnings"]
 must_not_fire: [rule-id]          # near-miss documentati: NON devono sparare
@@ -53,6 +57,11 @@ known_redundancies:              # il tool segnala due volte la stessa riga
   - rule_id: ...
     reason: "quale altra regola lo duplica"
 ```
+
+Un burst temporale, un errore di log e un suggerimento KB sono nodi del grafo,
+non finding del report: la sezione `findings` non li può nominare. `graph_findings`
+esiste per loro, e `-update-golden` ci scrive solo le regole che il grafo porta
+da solo: una regola di configurazione resta in `findings`, senza doppioni.
 
 La chiave di abbinamento è il **`RuleID`**, mai il messaggio: i messaggi
 vengono riscritti, i RuleID sono il contratto stabile (ogni finding ne porta

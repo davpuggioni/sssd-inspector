@@ -1,5 +1,27 @@
 # Implementation Summary
 
+## 2026-12-10 — The log-only rules are covered by a scenario now
+
+* **Three rules could never be expected.** A temporal burst, a log error and a
+  fuzzy KB suggestion are nodes of the correlation graph, not findings of the
+  report, so `findings` in `expect.yaml` could not name them: the coverage
+  guard fell back on exceptions for `log:log-error`, `log:temporal-burst` and
+  `log:kb-suggestion`.
+* **The manifest gained `graph_findings`.** It takes the same
+  `rule_id`/`severity`/`min_count` entries as `findings` and is matched against
+  the graph's nodes. `-update-golden` writes there only the rules the graph
+  carries on its own, so a config finding is never repeated: it stays in
+  `findings`, where the report holds it.
+* **`log-burst-and-kb-suggestion`** is a healthy bundle whose only input of
+  interest is `sssd.txt`: the same `krb5_auth` line three times in three seconds
+  (the burst, and three log errors) plus an `ldap_sasl_interactive_bind_s failed
+  (49) Invalid credentials` line that the fuzzy matcher links to
+  TID-000022454 at 0.207. The manifest expects all three rules and the
+  `correlate:tls-before-sasl` finding the pair produces.
+* **The guard is green through the corpus.** It now finds 48 of the 65 rule IDs
+  in the corpus, and the exceptions are down to the four Samba rules, which all
+  four Samba scenarios pin in `must_not_fire`.
+
 ## 2026-12-10 — A rule with no scenario is now a test failure
 
 * **The corpus never said which rules it does not cover.** Every golden scenario

@@ -42,13 +42,6 @@ var notRules = map[string]bool{
 // a waiver: an entry with no reason fails the test, and so does an entry that
 // stopped being true, so the list cannot outlive the gap it describes.
 var uncoveredRules = map[string]string{
-	// The three log rules fire from the log sweep: they need a timeline the
-	// scenarios do not build, because no bundle in the corpus carries the log
-	// they read.
-	"log:log-error":      "needs an SSSD log error the sweep recognises; no scenario bundle carries one",
-	"log:temporal-burst": "needs the same diagnostic line repeated inside the burst window; no scenario bundle carries such a log",
-	"log:kb-suggestion":  "needs an unmatched log line close enough to a knowledge-base article; no scenario bundle carries one",
-
 	// The four Samba rules have unit cases but no scenario that makes them
 	// fire: all four Samba scenarios pin them in must_not_fire.
 	"assessment:winbind:dual-resolution":           "every Samba scenario pins it as silent; no bundle resolves one domain through sss and winbind at once",
@@ -126,9 +119,10 @@ func sourceRuleIDs(t *testing.T) map[string]string {
 	return ids
 }
 
-// corpusRuleIDs collects the rules the scenarios expect to FIRE. A rule named
-// only in must_not_fire does not count: the scenario proved that it stays
-// quiet, not that it works.
+// corpusRuleIDs collects the rules the scenarios expect to FIRE, from both
+// sections: a log rule lives in the graph and cannot appear under `findings`.
+// A rule named only in must_not_fire does not count: the scenario proved that
+// it stays quiet, not that it works.
 func corpusRuleIDs(t *testing.T) map[string]bool {
 	t.Helper()
 	ids := map[string]bool{}
@@ -138,6 +132,9 @@ func corpusRuleIDs(t *testing.T) map[string]bool {
 			t.Fatalf("%v", err)
 		}
 		for _, f := range exp.Findings {
+			ids[f.RuleID] = true
+		}
+		for _, f := range exp.GraphFindings {
 			ids[f.RuleID] = true
 		}
 	}

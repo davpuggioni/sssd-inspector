@@ -1,0 +1,22 @@
+id: log-burst-and-kb-suggestion
+title: 'Log SSSD: burst di errori, errore di log e suggerimento KB'
+notes: 'Nessun difetto di configurazione iniettato: e il log a portare i tre finding che non vivono nella lista dei finding. La stessa riga krb5_auth tre volte in tre secondi forma il burst, la riga e anche un errore di log, e la riga di ldap_sasl_interactive_bind_s assomiglia all''articolo TID-000022454.'
+findings:
+  - rule_id: correlate:tls-before-sasl
+    severity: error
+    min_count: 1
+graph_findings:
+  - rule_id: log:kb-suggestion
+    severity: warning
+    min_count: 1
+  - rule_id: log:log-error
+    severity: warning
+    min_count: 3
+  - rule_id: log:temporal-burst
+    severity: warning
+    min_count: 1
+graph_node_kinds:
+  - entity=3
+  - finding=6
+graph_edge_shapes:
+  - entity_to_entity:entity->entity=3

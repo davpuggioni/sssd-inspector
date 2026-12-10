@@ -53,10 +53,17 @@ type ScenarioExpect struct {
 	Title string `yaml:"title"`
 	Notes string `yaml:"notes,omitempty"`
 
-	Findings    []ExpectedFinding `yaml:"findings,omitempty"`
-	Problems    []string          `yaml:"problems,omitempty"`
-	Warnings    []string          `yaml:"warnings,omitempty"`
-	MustNotFire []string          `yaml:"must_not_fire,omitempty"`
+	Findings []ExpectedFinding `yaml:"findings,omitempty"`
+	// GraphFindings names a rule the correlation graph carries and the findings
+	// list never does: a temporal burst, a log error and a fuzzy KB suggestion
+	// are graph nodes built from the timeline, so `findings` cannot see them and
+	// a rule that lives there could not be expected at all. -update-golden
+	// writes only the rules the graph alone carries, so this section never
+	// repeats a config finding.
+	GraphFindings []ExpectedFinding `yaml:"graph_findings,omitempty"`
+	Problems      []string          `yaml:"problems,omitempty"`
+	Warnings      []string          `yaml:"warnings,omitempty"`
+	MustNotFire   []string          `yaml:"must_not_fire,omitempty"`
 	// KnownRedundancies lists rules that DO fire here but duplicate another
 	// rule in the same scenario — the same defect reported twice, usually at
 	// two different severities. Unlike must_not_fire these are tolerated: the
@@ -95,19 +102,11 @@ func loadScenarioExpect(path string) (*ScenarioExpect, error) {
 	if e.Title == "" {
 		return nil, fmt.Errorf("%s: 'title' is required (a scenario nobody can review is not ground truth)", path)
 	}
-	for i := range e.Findings {
-		f := &e.Findings[i]
-		if f.RuleID == "" {
-			return nil, fmt.Errorf("%s: findings[%d] has no rule_id", path, i)
-		}
-		if f.Severity != "" {
-			if _, ok := scenarioSeverityNames[strings.ToLower(f.Severity)]; !ok {
-				return nil, fmt.Errorf("%s: findings[%d] severity %q is not one of warning|error|critical", path, i, f.Severity)
-			}
-		}
-		if f.MinCount < 0 {
-			return nil, fmt.Errorf("%s: findings[%d] min_count must be >= 0", path, i)
-		}
+	if err := validateExpectedFindings(path, "findings", e.Findings); err != nil {
+		return nil, err
+	}
+	if err := validateExpectedFindings(path, "graph_findings", e.GraphFindings); err != nil {
+		return nil, err
 	}
 	for _, id := range expMustNotFire(&e) {
 		if id == "" {
@@ -128,6 +127,26 @@ func loadScenarioExpect(path string) (*ScenarioExpect, error) {
 }
 
 func expMustNotFire(e *ScenarioExpect) []string { return e.MustNotFire }
+
+// validateExpectedFindings checks one expectation list; section names the YAML
+// key so the message points at the line the author wrote.
+func validateExpectedFindings(path, section string, list []ExpectedFinding) error {
+	for i := range list {
+		f := &list[i]
+		if f.RuleID == "" {
+			return fmt.Errorf("%s: %s[%d] has no rule_id", path, section, i)
+		}
+		if f.Severity != "" {
+			if _, ok := scenarioSeverityNames[strings.ToLower(f.Severity)]; !ok {
+				return fmt.Errorf("%s: %s[%d] severity %q is not one of warning|error|critical", path, section, i, f.Severity)
+			}
+		}
+		if f.MinCount < 0 {
+			return fmt.Errorf("%s: %s[%d] min_count must be >= 0", path, section, i)
+		}
+	}
+	return nil
+}
 
 // scenarioMismatch describes one difference between expectation and reality.
 type scenarioMismatch struct {
@@ -188,6 +207,30 @@ func compareScenario(exp *ScenarioExpect, rep *ReportData) []scenarioMismatch {
 			}
 		} else {
 			satisfied[i] = true
+		}
+	}
+
+	// --- graph-only findings ------------------------------------------------
+	// A rule that lives in the graph and never in the findings list cannot be
+	// named by the section above; this one names it. Only declared entries are
+	// compared: the node fingerprint already pins the counts of the rest.
+	for _, f := range exp.GraphFindings {
+		want := f.MinCount
+		if want == 0 {
+			want = 1
+		}
+		got := countGraphRule(rep, f.RuleID)
+		at := "at any severity"
+		if f.Severity != "" {
+			got = countGraphRuleAt(rep, f.RuleID, scenarioSeverityNames[strings.ToLower(f.Severity)])
+			at = "at " + f.Severity
+		}
+		if got < want {
+			out = append(out, scenarioMismatch{
+				Kind:    "false_negative",
+				Finding: f.RuleID,
+				Detail:  fmt.Sprintf("expected >=%d graph finding(s) %s, got %d", want, at, got),
+			})
 		}
 	}
 
@@ -347,6 +390,29 @@ func countRule(rep *ReportData, ruleID string) int {
 	n := 0
 	for i := range rep.ConfigFindings {
 		if rep.ConfigFindings[i].RuleID == ruleID {
+			n++
+		}
+	}
+	return n
+}
+
+// countGraphRule counts the correlation graph's finding nodes for a RuleID.
+func countGraphRule(rep *ReportData, ruleID string) int {
+	n := 0
+	for i := range rep.Graph.Findings {
+		if rep.Graph.Findings[i].RuleID == ruleID {
+			n++
+		}
+	}
+	return n
+}
+
+// countGraphRuleAt counts the graph's nodes for a RuleID at one severity.
+func countGraphRuleAt(rep *ReportData, ruleID string, sev Severity) int {
+	n := 0
+	for i := range rep.Graph.Findings {
+		f := &rep.Graph.Findings[i]
+		if f.RuleID == ruleID && f.Severity == sev {
 			n++
 		}
 	}

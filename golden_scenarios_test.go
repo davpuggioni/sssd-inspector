@@ -168,6 +168,35 @@ func renderGolden(exp *ScenarioExpect, rep *ReportData) *ScenarioExpect {
 			RuleID: id, Severity: sev, MinCount: counts[id],
 		})
 	}
+	// The rules the graph alone carries: a config finding is already in the
+	// findings section, and repeating it here would not add a check.
+	configRule := make(map[string]bool, len(out.Findings))
+	for _, f := range out.Findings {
+		configRule[f.RuleID] = true
+	}
+	graphCounts := map[string]int{}
+	graphSev := map[string]Severity{}
+	for i := range rep.Graph.Findings {
+		f := &rep.Graph.Findings[i]
+		if f.RuleID == "" || configRule[f.RuleID] {
+			continue
+		}
+		graphCounts[f.RuleID]++
+		if cur, ok := graphSev[f.RuleID]; !ok || f.Severity > cur {
+			graphSev[f.RuleID] = f.Severity
+		}
+	}
+	var graphOrder []string
+	for id := range graphCounts {
+		graphOrder = append(graphOrder, id)
+	}
+	sort.Strings(graphOrder)
+	for _, id := range graphOrder {
+		out.GraphFindings = append(out.GraphFindings, ExpectedFinding{
+			RuleID: id, Severity: severityName(graphSev[id]), MinCount: graphCounts[id],
+		})
+	}
+
 	out.GraphNodeKinds, out.GraphEdgeShapes = graphFingerprint(rep.Graph)
 	return out
 }

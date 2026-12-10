@@ -1,0 +1,4 @@
+(2026-03-03 09:12:01): [sssd[be[example.test]]] [krb5_auth] (0x0400): Message stream modified
+(2026-03-03 09:12:02): [sssd[be[example.test]]] [krb5_auth] (0x0400): Message stream modified
+(2026-03-03 09:12:03): [sssd[be[example.test]]] [krb5_auth] (0x0400): Message stream modified
+(2026-03-03 09:12:08): [sssd[ldap_child[1234]]] [ldap_child_get_tgt_sync] (0x0010): ldap_sasl_interactive_bind_s failed (49) Invalid credentials
