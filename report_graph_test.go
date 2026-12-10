@@ -187,3 +187,41 @@ func TestCompareFingerprintReportsCountChanges(t *testing.T) {
 		t.Errorf("detail does not explain the delta: %q", mismatches[0].Detail)
 	}
 }
+
+// A finding names the man page it was checked against. The version of that
+// documentation travels with it, because the same man page a year later says
+// something else: without it a reader cannot tell an option that does not exist
+// from one that is newer than the catalog the binary carries.
+func TestFindingMetaShowsTheDocVersion(t *testing.T) {
+	report := ReportData{
+		ConfigFindings: []ConfigFinding{
+			{Severity: SevWarning, Category: "access", Message: "with a man page", DocRef: "sssd-ldap(5)", DocVersion: "2.14.0 (2026-09-29)"},
+			{Severity: SevWarning, Category: "config", Message: "no man page", DocVersion: "2.14.0 (2026-09-29)"},
+			// A finding with no documentation behind it prints no Doc field at
+			// all, rather than an empty one.
+			{Severity: SevWarning, Category: "dns", Message: "without documentation"},
+		},
+	}
+	path := filepath.Join(t.TempDir(), "report.html")
+	if err := writeHTMLReportFile(report, path); err != nil {
+		t.Fatalf("writeHTMLReportFile: %v", err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(data)
+
+	want := "Doc: sssd-ldap(5) · SSSD 2.14.0 (2026-09-29)"
+	if !strings.Contains(html, want) {
+		t.Errorf("the finding meta line is missing %q", want)
+	}
+	if !strings.Contains(html, "Doc: SSSD 2.14.0 (2026-09-29)") {
+		t.Error("a finding with a version but no man page must still show the version")
+	}
+	for _, line := range strings.Split(html, "\n") {
+		if strings.Contains(line, "without documentation") && strings.Contains(line, "Doc:") {
+			t.Errorf("a finding with no documentation shows an empty Doc field: %s", strings.TrimSpace(line))
+		}
+	}
+}

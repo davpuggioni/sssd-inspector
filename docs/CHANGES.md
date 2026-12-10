@@ -1,5 +1,16 @@
 # Implementation Summary
 
+## 2026-12-10 — The HTML report shows the documentation version next to the man page
+
+* **The finding line named the man page and never its version.** `Doc:
+  sssd-ldap(5)` was all the reader got; the same man page two years later says
+  something else, so the HTML could not answer "which documentation judged
+  this?". The line now reads `Doc: sssd-ldap(5) · SSSD 2.14.0 (2026-09-29)`.
+* A finding with a version but no man page shows `Doc: SSSD 2.14.0 (…)`, and a
+  finding with neither prints no `Doc` field at all instead of an empty one.
+* **Tests**: `TestFindingMetaShowsTheDocVersion` renders the three shapes and
+  checks the line; the existing graph export test still passes.
+
 ## 2026-12-10 — Version 0.2.8
 
 Release cut after the nine hardening points and the three audits above. User
