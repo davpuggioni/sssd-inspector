@@ -1,5 +1,18 @@
 # Implementation Summary
 
+## 2026-12-10 — Archive extraction has a total budget, not just a per-file one
+
+* **A bundle of many small files could still fill the disk.**
+  `extractArchiveToTemp` capped one entry at 2 GiB but counted nothing across
+  the archive, so a hostile or corrupt bundle of a thousand files just under
+  the limit was extracted in full. The extractor now also stops at a 4 GiB
+  budget for the whole archive: entries that still fit are kept, the rest are
+  skipped, and the stderr warning says the budget was hit. The per-file limit
+  counts as a skipped file now too.
+* **Test**: `TestExtractArchiveToTemp_TotalBudget` lowers the budget to 1 KiB
+  and feeds three 600-byte files; only the first is extracted, complete. With
+  the budget check removed the test reports all three.
+
 ## 2026-12-10 — The problems list is back under its own heading
 
 * **The HTML export put the list under the wrong title.** In

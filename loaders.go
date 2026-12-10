@@ -11,6 +11,15 @@ import (
 	"github.com/ulikunitz/xz"
 )
 
+// Extraction limits. A real supportconfig is a few hundred megabytes at most.
+// The per-file limit stops one entry from filling the disk; the total budget
+// stops an archive made of many entries just under that limit from doing the
+// same. maxTotalExtractedSize is a variable so a test can lower the budget
+// instead of building a 4 GiB archive.
+const maxFileSize = 2 * 1024 * 1024 * 1024 // 2 GiB per file
+
+var maxTotalExtractedSize int64 = 4 * 1024 * 1024 * 1024 // 4 GiB per archive
+
 // extractArchiveToTemp safely extracts relevant files to a temporary directory.
 func extractArchiveToTemp(archivePath string, progressFunc func(string, int)) (string, error) {
 	tempDir, err := os.MkdirTemp("", "sssd-inspector-*")
@@ -32,13 +41,14 @@ func extractArchiveToTemp(archivePath string, progressFunc func(string, int)) (s
 	}
 
 	tr := tar.NewReader(r)
-	const maxFileSize = 2 * 1024 * 1024 * 1024 // 2GB max per file safety limit
 
 	if progressFunc != nil {
 		progressFunc("Decompressing archive securely to disk...", 5)
 	}
 
 	var skippedFiles int
+	var extracted int64
+	budgetHit := false
 
 	for {
 		hdr, err := tr.Next()
@@ -62,8 +72,15 @@ func extractArchiveToTemp(archivePath string, progressFunc func(string, int)) (s
 				continue
 			}
 
-			// Prevent Zip/Tar Bombs
-			if hdr.Size > maxFileSize {
+			// Prevent Zip/Tar Bombs: one file, and the archive as a whole.
+			if hdr.Size > maxFileSize || extracted+hdr.Size > maxTotalExtractedSize {
+				// The budget covers the archive, so an entry that does not fit is
+				// skipped even when it is small: the files already written stay,
+				// and the analysis reports from what it has.
+				if extracted+hdr.Size > maxTotalExtractedSize {
+					budgetHit = true
+				}
+				skippedFiles++
 				continue
 			}
 
@@ -86,9 +103,13 @@ func extractArchiveToTemp(archivePath string, progressFunc func(string, int)) (s
 				continue
 			}
 			outFile.Close()
+			extracted += hdr.Size
 		}
 	}
 
+	if budgetHit {
+		fmt.Fprintf(os.Stderr, "[!] Warning: the archive is larger than the %d GiB extraction budget; the remaining files were skipped.\n", maxTotalExtractedSize>>30)
+	}
 	if skippedFiles > 0 {
 		fmt.Fprintf(os.Stderr, "[!] Warning: %d file(s) could not be extracted from the archive and were skipped.\n", skippedFiles)
 	}

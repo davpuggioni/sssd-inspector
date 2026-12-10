@@ -100,6 +100,48 @@ func TestExtractArchiveToTemp_ExtractsRelevantFiles(t *testing.T) {
 	}
 }
 
+// TestExtractArchiveToTemp_TotalBudget: the per-file limit alone is not enough.
+// An archive of many entries just under it can still fill the disk, so the
+// extraction stops at the archive-wide budget and keeps what already fits.
+func TestExtractArchiveToTemp_TotalBudget(t *testing.T) {
+	old := maxTotalExtractedSize
+	maxTotalExtractedSize = 1024
+	t.Cleanup(func() { maxTotalExtractedSize = old })
+
+	archive := filepath.Join(t.TempDir(), "too-big.tar.xz")
+	body := strings.Repeat("x", 600)
+	writeTXZ(t, archive, []tarEntry{
+		{name: "srv/supportconfig-abc123/sssd.conf", content: body},
+		{name: "srv/supportconfig-abc123/rpm.txt", content: body},
+		{name: "srv/supportconfig-abc123/etc.txt", content: body},
+	})
+
+	dir, err := extractArchiveToTemp(archive, nil)
+	if err != nil {
+		t.Fatalf("extractArchiveToTemp: %v", err)
+	}
+	defer os.RemoveAll(dir)
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 {
+		names := make([]string, 0, len(entries))
+		for _, e := range entries {
+			names = append(names, e.Name())
+		}
+		t.Fatalf("extracted %d file(s) %v, want only the one that fits the 1024-byte budget", len(entries), names)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, entries[0].Name()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(data) != len(body) {
+		t.Fatalf("kept file has %d bytes, want the complete %d", len(data), len(body))
+	}
+}
+
 // TestExtractArchiveToTemp_InvalidArchive: garbage input must be an error,
 // never a silent empty result.
 func TestExtractArchiveToTemp_InvalidArchive(t *testing.T) {
