@@ -1,0 +1,12 @@
+#==[ Configuration File ]===========================#
+# /etc/pam.d/common-auth
+auth    required      pam_env.so
+auth    sufficient    pam_sss.so use_first_pass
+auth    sufficient    pam_winbind.so use_first_pass
+account sufficient    pam_sss.so
+session optional      pam_sss.so
+#==[ Next File ]=====================================#
+# /etc/pam.d/common-session
+session required      pam_limits.so
+session optional      pam_sss.so
+#==[ Next File ]=====================================#

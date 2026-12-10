@@ -14,6 +14,11 @@
 * **`samba-idmap-sss-package-missing`**: smb.conf delegates the domain to
   `idmap_sss` while `rpm.txt` does not list `sssd-winbind-idmap`. Fires
   `assessment:idmap:sss-package-missing`.
+* **`samba-winbind-dual-pam-stack`**: nsswitch never consults winbind, but
+  `common-auth` lists `pam_sss.so` and `pam_winbind.so` in one stack. This is
+  the PAM half of `assessment:winbind:dual-resolution`: the NSS half comes from
+  `samba-winbind-double-join`, and the unit cases could not tell the two apart.
+  The machine account is synced, so the rotation rule must stay silent here.
 * **`samba-idmap-star-sss-package-missing`**: the same missing package behind
   `idmap config * : backend = sss`, with no domain of its own. The rule resolves
   the backend from the wildcard block here, a path the named-domain scenario

@@ -1,0 +1,12 @@
+id: samba-winbind-dual-pam-stack
+title: pam_sss.so e pam_winbind.so nello stesso stack PAM
+notes: 'Difetto iniettato: nsswitch non consulta winbind, ma common-auth elenca pam_sss.so e pam_winbind.so: lo stesso account AD puo essere autenticato da due stack con spazi ID diversi. Il machine account e sincronizzato (secrets and keytab), quindi il finding di rotazione non deve scattare.'
+findings:
+  - rule_id: assessment:winbind:dual-resolution
+    severity: error
+    min_count: 1
+graph_node_kinds:
+  - entity=3
+  - finding=1
+graph_edge_shapes:
+  - entity_to_entity:entity->entity=3
