@@ -293,10 +293,44 @@ func catalogSourceNote(res catalogResolution) string {
 	return fmt.Sprintf(" (override in effect: %s)", res.Path)
 }
 
+// hostSSSDIsNewerThanCatalog reports whether the analysed host runs a newer SSSD
+// than the catalog documents, with the catalog's version. The catalog is a
+// snapshot: an option the host accepts and the snapshot lacks is probably newer
+// than the snapshot, not a typo in sssd.conf.
+func hostSSSDIsNewerThanCatalog(report *ReportData) (bool, string) {
+	cat, err := loadEmbeddedCatalog()
+	if err != nil || cat == nil || cat.Version == "" {
+		return false, ""
+	}
+	catMajor, catMinor, ok := parseKBVersion(cat.Version)
+	if !ok {
+		return false, cat.Version
+	}
+	major, minor := getSSSDVersion(report.SSSDPackages)
+	if major == 0 && minor == 0 {
+		return false, cat.Version
+	}
+	if major != catMajor {
+		return major > catMajor, cat.Version
+	}
+	return minor > catMinor, cat.Version
+}
+
 // reportUnknownOption emits the typo finding, including the closest known
 // option name when one is close enough to be a credible correction.
+//
+// A host newer than the catalog gets a different finding: the catalog is a
+// snapshot of one SSSD release, so "not in the list" can mean "newer than the
+// list" — and telling an administrator to remove a working new option is worse
+// than saying the catalog cannot decide.
 func reportUnknownOption(report *ReportData, prov string, names []string, sec *SssdSection, key string, vals []SssdKeyVal) {
 	line, evidence := firstKeyVal(vals, key)
+	if newer, version := hostSSSDIsNewerThanCatalog(report); newer {
+		msg := fmt.Sprintf("CONFIGURATION WARNING: parameter '%s' in section [%s] is not in the option catalog, which documents SSSD up to %s, and this host runs a newer SSSD. The option may be new rather than a typo: check sssd.conf(5) on the host before removing it. %s",
+			key, sec.Name, version, prov)
+		addConfigFindingEx(report, SevWarning, "config_unknown", msg, "sssd.conf", sec.Name+"."+key, line, evidence, "catalog:option-newer-than-catalog", ConfidenceAPI, "sssd.conf(5)")
+		return
+	}
 	if suggestion := suggestOptionName(names, key); suggestion != "" {
 		msg := fmt.Sprintf("CONFIGURATION WARNING: unknown parameter '%s' in section [%s]. Did you mean '%s'? SSSD silently ignores unknown parameters, so this setting has no effect. %s",
 			key, sec.Name, suggestion, prov)

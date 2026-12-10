@@ -1,5 +1,23 @@
 # Implementation Summary
 
+## 2026-12-10 — An unknown option on a newer host is not called a typo
+
+* **The catalog is a snapshot of one SSSD release, and the report never said
+  so.** On a host that runs a newer SSSD, an option the snapshot lacks was
+  reported as a typo with a suggestion, and the advice it carries is to remove
+  the setting — which would break a working configuration.
+  `reportUnknownOption` now compares the host's SSSD with the catalog version and
+  raises `catalog:option-newer-than-catalog` when the host is newer: the message
+  names the catalog version, says the option may be new rather than misspelled,
+  and asks the administrator to check `sssd.conf(5)` on the host. On a host at or
+  below the catalog version nothing changes: there the catalog decides.
+* An unknown host version keeps the old finding, because an unknown version is
+  not a newer one.
+* **Tests**: a unit table for the three version cases (rule, severity, source
+  line, and the catalog version in the new message), and the corpus scenario
+  `option-newer-than-catalog` (host 2.15.1, catalog 2.14.0), which also records
+  `catalog:unknown-option` under `must_not_fire`.
+
 ## 2026-12-10 — A finding says which documentation judged it
 
 * **`doc_ref` named the man page, never its version.** A report read a year

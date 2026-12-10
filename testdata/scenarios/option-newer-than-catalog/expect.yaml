@@ -1,0 +1,16 @@
+id: option-newer-than-catalog
+title: Opzione sconosciuta su un SSSD piu' nuovo del catalogo
+notes: 'Il catalogo documenta SSSD 2.14.0; l''host gira 2.15.1. Un''opzione che il catalogo non conosce qui puo'' essere nuova, non un typo: il finding lo dice invece di chiedere la rimozione.'
+findings:
+  - rule_id: catalog:option-newer-than-catalog
+    severity: warning
+    min_count: 1
+must_not_fire:
+  - catalog:unknown-option
+graph_node_kinds:
+  - entity=3
+  - finding=1
+  - source=1
+graph_edge_shapes:
+  - entity_to_entity:entity->entity=3
+  - finding_to_source:finding->source=1

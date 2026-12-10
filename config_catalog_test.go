@@ -707,3 +707,45 @@ func TestSectionHeaders_CitesCatalogProvenance(t *testing.T) {
 	}
 	t.Error("expected an unknown-section finding to check provenance on")
 }
+
+// The catalog is a snapshot of one SSSD release. On a host that runs a newer
+// SSSD, an option the snapshot lacks is more likely new than misspelled, and
+// telling the administrator to remove a working option is the wrong advice.
+func TestUnknownOptionOnANewerHostNamesTheCatalogLimit(t *testing.T) {
+	catalog, err := loadEmbeddedCatalog()
+	if err != nil || catalog == nil || catalog.Version == "" {
+		t.Fatalf("the embedded catalog has no version: %v", err)
+	}
+
+	cases := []struct {
+		name     string
+		packages []string
+		want     string
+	}{
+		{"older host", []string{"sssd-2.9.5-150500.4.3.1.x86_64"}, "catalog:unknown-option"},
+		{"same release", []string{"sssd-" + catalog.Version + "-1.1.x86_64"}, "catalog:unknown-option"},
+		{"newer host", []string{"sssd-2.15.1-150600.1.1.x86_64"}, "catalog:option-newer-than-catalog"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			report := &ReportData{SSSDPackages: tc.packages}
+			sec := &SssdSection{Name: "domain/example.test", Kind: "domain"}
+			vals := []SssdKeyVal{{Value: "permissive", Line: 8}}
+			reportUnknownOption(report, "", nil, sec, "ad_gpo_implicit_filter", vals)
+
+			if len(report.ConfigFindings) != 1 {
+				t.Fatalf("findings = %+v, want one", report.ConfigFindings)
+			}
+			f := report.ConfigFindings[0]
+			if f.RuleID != tc.want {
+				t.Fatalf("rule = %q, want %q", f.RuleID, tc.want)
+			}
+			if f.Severity != SevWarning || f.DocRef == "" || f.SourceLine != 8 {
+				t.Errorf("finding misses its evidence: %+v", f)
+			}
+			if tc.want == "catalog:option-newer-than-catalog" && !strings.Contains(f.Message, catalog.Version) {
+				t.Errorf("the message must name the catalog version %s: %q", catalog.Version, f.Message)
+			}
+		})
+	}
+}
