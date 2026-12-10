@@ -280,3 +280,31 @@ func TestAnonymizeReport_ScrubsSummaryHeadline(t *testing.T) {
 		}
 	}
 }
+
+// addConfigFindingEx copies a finding into Problems/Warnings so the plain-text
+// sections show it; a real report carries both. The score must charge the
+// finding once — a single warning finding costs 2, not 2 + 2 — while the counts
+// keep reporting both lists.
+func TestComputeExecutiveSummary_ChargesAMirroredFindingOnce(t *testing.T) {
+	warn := &ReportData{}
+	addConfigFindingEx(warn, SevWarning, "case_sensitive", "case sensitive on an AD domain", "sssd.conf", "domain/x.case_sensitive", 3, "", "test:score", ConfidenceHeuristic, "sssd.conf(5)")
+	computeExecutiveSummary(warn)
+	if got, want := warn.Summary.HealthScore, 100-penaltyWarning; got != want {
+		t.Errorf("one warning finding scored %d, want %d", got, want)
+	}
+	if warn.Summary.WarningCount != 2 {
+		t.Errorf("WarningCount = %d, want 2 (the finding and the list entry it mirrors)", warn.Summary.WarningCount)
+	}
+
+	// An error finding is copied into Problems as well; the allowlisted rule
+	// keeps SevError, so the check does not depend on the severity cap.
+	fail := &ReportData{}
+	addConfigFindingEx(fail, SevError, "duplicate", "duplicate parameter", "sssd.conf", "domain/x.option", 3, "", "syntax:duplicate-key", ConfidenceHeuristic, "sssd.conf(5)")
+	computeExecutiveSummary(fail)
+	if fail.Summary.ProblemCount == 0 {
+		t.Fatalf("the mirrored problem is missing: %+v", fail.Summary)
+	}
+	if got, want := fail.Summary.HealthScore, 100-penaltyError; got != want {
+		t.Errorf("one error finding scored %d, want %d", got, want)
+	}
+}

@@ -1,5 +1,46 @@
 # Implementation Summary
 
+## 2026-12-10 — Audit 3: an ISO timestamp with no zone left the timeline
+
+* **`normalizeTimestamp` listed only ISO forms that carry a zone.** A line
+  written as `2026-01-02T09:20:00` — journald JSON, a syslog-ng template, an
+  application log — parsed to nothing: the row lost its instant, sorted with the
+  undated rows at the end of the timeline, and could not take part in a temporal
+  cluster.
+  The zone-less forms, with and without fractional seconds, are now in the list.
+* **Tests**: `TestNormalizeTimestampAcceptsZonelessISO` covers the plain form,
+  two fractional spellings and the `Z` form that already worked. The golden
+  corpus is unchanged.
+
+## 2026-12-10 — Audit 2: an anonymized report leaked the archive path
+
+* **Extraction gaps are attached after the anonymizer runs**, so their `file`
+  field kept the path the caller chose — usually a case directory that names the
+  customer (`/home/analyst/cases/acme/supportconfig.tar.xz`). No domain rule
+  covers a path, and the report promises that a shared copy carries no customer
+  name.
+  `attachExtractionGaps` now takes the anonymization flag and names the archive
+  `archive` when the report is anonymized. A normal report keeps the full path:
+  there the reader needs to know which file was incomplete.
+* **Tests**: the existing gap test keeps asserting the full path, and the new
+  case asserts that an anonymized report carries neither the path nor the
+  customer directory in the message.
+
+## 2026-12-10 — Audit 1: the health score charged every finding twice
+
+* **`addConfigFindingEx` copies each finding into `Problems`/`Warnings`, and the
+  score then counted both.** A warning finding cost 2 + 2, an error finding
+  12 + 4: the linear model was calibrated on one penalty per defect and ran on
+  two, so the scores of every report with a finding were harsher than the
+  documented model and one mistake looked as costly as two.
+  `computeExecutiveSummary` now charges the lists only for the entries no finding
+  already carries. The counts keep the length of each list, because that is what
+  the report shows next to it.
+* **Tests**: `TestComputeExecutiveSummary_ChargesAMirroredFindingOnce` builds the
+  report the way the pipeline does (the finding and its mirrored list entry) and
+  checks both severities. The existing scoring test still passes: its list
+  entries are not mirrors.
+
 ## 2026-12-10 — One defect, one finding — and a guard that keeps it that way
 
 * **`known_redundancies` was parsed and never read.** The manifest could list a

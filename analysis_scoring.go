@@ -71,12 +71,35 @@ func computeExecutiveSummary(r *ReportData) {
 		}
 	}
 
+	// A config finding is copied into Problems/Warnings as well, so the plain
+	// text sections and the report template show it without a second pass. The
+	// score must charge it once, or one misconfiguration costs both the finding
+	// penalty and the list penalty — a warning finding would cost 2 + 2, and an
+	// error finding 12 + 4. Only the entries no finding carries are charged
+	// here; the counts keep the length of each list, because that is what the
+	// report shows next to it.
+	mirrored := make(map[string]bool, len(r.ConfigFindings))
+	for _, f := range r.ConfigFindings {
+		mirrored[f.Message] = true
+	}
+	mirroredProblems, mirroredWarnings := 0, 0
+	for _, p := range r.Problems {
+		if mirrored[p] {
+			mirroredProblems++
+		}
+	}
+	for _, w := range r.Warnings {
+		if mirrored[w] {
+			mirroredWarnings++
+		}
+	}
+
 	// Weighted linear penalty model, floored at 0.
 	score := 100
 	score -= penaltyCritical * s.CriticalCount
 	score -= penaltyError * s.ErrorCount
-	score -= penaltyProblem * s.ProblemCount
-	score -= penaltyWarning * s.WarningCount
+	score -= penaltyProblem * (s.ProblemCount - mirroredProblems)
+	score -= penaltyWarning * (s.WarningCount - mirroredWarnings)
 	score -= penaltyLogError * s.LogErrorCount
 	if score < 0 {
 		score = 0
