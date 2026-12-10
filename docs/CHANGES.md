@@ -1,5 +1,20 @@
 # Implementation Summary
 
+## 2026-12-10 — The window shows the documentation version of a finding
+
+* **The React provenance line of a configuration finding did not name its
+  documentation at all.** The HTML report showed `Doc: sssd-ldap(5)`; the window
+  showed `Source | Key | Line | Evidence` and stopped there, so a reader could not
+  tell which man page — or which version of it — judged the finding.
+* `ConfigFindingsList` now renders the same Doc field as the HTML report:
+  `| Doc: sssd-ldap(5) · SSSD 2.14.0 (2026-09-29)`. A finding with a version but
+  no man page shows `Doc: SSSD 2.14.0 (…)`; a finding with neither prints no Doc
+  field.
+* `frontend/wailsjs/go/models.ts` was regenerated with `make bindings`: `ConfigFinding`
+  now carries `doc_version`. The diff is the four expected lines, no reordering.
+* **Tests**: `frontend/src/tests/ConfigFindingsList.test.tsx` covers the three
+  shapes, an older payload without `doc_version`, and the label helper.
+
 ## 2026-12-10 — The HTML Hardware row says "Unknown" once
 
 * **A supportconfig with no hardware section printed "Unknown Unknown"**, which

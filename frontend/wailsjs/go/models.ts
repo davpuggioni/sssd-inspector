@@ -443,6 +443,7 @@ export namespace main {
 	    description: string;
 	    log_patterns: string[];
 	    config_patterns: string[];
+	    min_sssd_version?: string;
 	    evidence?: string[];
 	    kb_id: string;
 	    plain_text: string;
@@ -467,6 +468,7 @@ export namespace main {
 	        this.description = source["description"];
 	        this.log_patterns = source["log_patterns"];
 	        this.config_patterns = source["config_patterns"];
+	        this.min_sssd_version = source["min_sssd_version"];
 	        this.evidence = source["evidence"];
 	        this.kb_id = source["kb_id"];
 	        this.plain_text = source["plain_text"];
@@ -523,6 +525,7 @@ export namespace main {
 	    rule_id: string;
 	    confidence: string;
 	    doc_ref: string;
+	    doc_version?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new ConfigFinding(source);
@@ -540,6 +543,7 @@ export namespace main {
 	        this.rule_id = source["rule_id"];
 	        this.confidence = source["confidence"];
 	        this.doc_ref = source["doc_ref"];
+	        this.doc_version = source["doc_version"];
 	    }
 	}
 	export class ExecutiveSummary {
