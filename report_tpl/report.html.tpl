@@ -211,7 +211,7 @@
 		<tr><th>OS Release</th><td>{{.SLESRlease}}</td></tr>
 		<tr><th>Kernel Version</th><td>{{.KernelVersion}}</td></tr>
 		<tr><th>SCC Status</th><td>{{.SCCStatus}}</td></tr>
-		<tr><th>Hardware</th><td>{{.HardwareManufacturer}} {{.HardwareModel}}</td></tr>
+		<tr><th>Hardware</th><td>{{hardwareLabel .HardwareManufacturer .HardwareModel}}</td></tr>
 		<tr><th>Virtualization</th><td>{{.Hypervisor}} (Identity: {{.VirtualIdentity}})</td></tr>
 		
 		<tr><td colspan="2" class="section-title">Base Authentication Services</td></tr>

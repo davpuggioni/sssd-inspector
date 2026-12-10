@@ -225,3 +225,46 @@ func TestFindingMetaShowsTheDocVersion(t *testing.T) {
 		}
 	}
 }
+
+// A supportconfig that carries no hardware information reports "Unknown" for
+// both fields. "Unknown Unknown" reads like a fault of the report instead of
+// missing data, so the shared value is printed once.
+func TestHardwareLineDoesNotRepeatUnknown(t *testing.T) {
+	cases := []struct {
+		name         string
+		manufacturer string
+		model        string
+		want         string
+	}{
+		{"both unknown", "Unknown", "Unknown", "Unknown"},
+		{"both empty", "", "", "Unknown"},
+		{"real values", "Dell Inc.", "PowerEdge R750", "Dell Inc. PowerEdge R750"},
+		{"same value twice", "QEMU", "QEMU", "QEMU"},
+		{"only the model", "", "PowerEdge R750", "PowerEdge R750"},
+		{"only the manufacturer", "Dell Inc.", "", "Dell Inc."},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := hardwareLabel(tc.manufacturer, tc.model); got != tc.want {
+				t.Fatalf("hardwareLabel(%q, %q) = %q, want %q", tc.manufacturer, tc.model, got, tc.want)
+			}
+
+			report := ReportData{HardwareManufacturer: tc.manufacturer, HardwareModel: tc.model}
+			path := filepath.Join(t.TempDir(), "report.html")
+			if err := writeHTMLReportFile(report, path); err != nil {
+				t.Fatalf("writeHTMLReportFile: %v", err)
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			html := string(data)
+			if !strings.Contains(html, "<th>Hardware</th><td>"+tc.want+"</td>") {
+				t.Errorf("the Hardware row does not read %q", tc.want)
+			}
+			if strings.Contains(html, "Unknown Unknown") {
+				t.Error("the report still repeats Unknown")
+			}
+		})
+	}
+}

@@ -1,5 +1,17 @@
 # Implementation Summary
 
+## 2026-12-10 — The HTML Hardware row says "Unknown" once
+
+* **A supportconfig with no hardware section printed "Unknown Unknown"**, which
+  reads like a fault of the report instead of missing data. The row now uses
+  `hardwareLabel`: two equal values print once, an empty one is dropped, and two
+  empty ones print `Unknown`.
+* Real values are unchanged (`Dell Inc. PowerEdge R750`), and the TXT report keeps
+  its own line: this change touches the HTML template only.
+* **Tests**: `TestHardwareLineDoesNotRepeatUnknown` renders the six shapes
+  (both unknown, both empty, real values, the same value twice, only the model,
+  only the manufacturer) through the real template.
+
 ## 2026-12-10 — The HTML report shows the documentation version next to the man page
 
 * **The finding line named the man page and never its version.** `Doc:

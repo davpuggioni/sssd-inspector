@@ -262,8 +262,27 @@ func buildJSONReport(report ReportData) ([]byte, error) {
 	return json.MarshalIndent(report, "", "  ")
 }
 
+// hardwareLabel prints the manufacturer and the model without repeating a value
+// the two share. A supportconfig that carries neither field reports "Unknown"
+// for both, and "Unknown Unknown" reads like a fault of the report instead of
+// missing data.
+func hardwareLabel(manufacturer, model string) string {
+	m := strings.TrimSpace(manufacturer)
+	model = strings.TrimSpace(model)
+	switch {
+	case m == "" && model == "":
+		return "Unknown"
+	case m == "" || strings.EqualFold(m, model):
+		return model
+	case model == "":
+		return m
+	}
+	return m + " " + model
+}
+
 func writeHTMLReportFile(report ReportData, filename string) error {
 	t, err := template.New("report").Funcs(template.FuncMap{
+		"hardwareLabel":    hardwareLabel,
 		"sambaStatus":      sambaStatusText,
 		"sambaService":     sambaServiceText,
 		"sambaVerdict":     sambaVerdictText,
