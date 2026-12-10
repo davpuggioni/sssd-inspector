@@ -91,7 +91,10 @@ func validateConfigAgainstCatalog(cfg *ParsedConfig, report *ReportData) {
 
 	for _, name := range cfg.Order {
 		sec := cfg.Sections[name]
-		for key, vals := range sec.Options {
+		// Sorted keys: the warnings this loop appends keep the analysis order,
+		// so a map walk here would reorder them from run to run.
+		for _, key := range sortedMapKeys(sec.Options) {
+			vals := sec.Options[key]
 			opt, known := cat.Options[key]
 			if !known {
 				reportUnknownOption(report, prov, names, sec, key, vals)

@@ -29,6 +29,12 @@
   over maps, and float addition is not associative: the last digit of a score
   changed between runs. Both now sum over `sortedMapKeys`, and the suggestion
   candidates are assembled from sorted keys.
+* **The catalog validation now walks section options in sorted order.** Its
+  warnings keep the analysis order and are not sorted afterwards, so ranging
+  `sec.Options` made two runs of `catalog-typo` list its config warnings in a
+  different order. `validateConfigAgainstCatalog` and `validateDuplicateKeys`
+  use `sortedMapKeys`; ten runs of the determinism test no longer see a
+  difference (before, one run in six failed).
 * **Lists that were already ordered are left alone.** The error descriptions,
   the matched TIDs, the temporal clusters and the KB suggestions come out of a
   deterministic producer; the suggestions are ranked by BM25 and truncated to

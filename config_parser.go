@@ -248,7 +248,9 @@ func validateADConfig(cfg *ParsedConfig, report *ReportData) {
 func validateDuplicateKeys(cfg *ParsedConfig, report *ReportData) {
 	for _, name := range cfg.Order {
 		sec := cfg.Sections[name]
-		for key, vals := range sec.Options {
+		// Sorted keys: findings and warnings keep the analysis order.
+		for _, key := range sortedMapKeys(sec.Options) {
+			vals := sec.Options[key]
 			if key == "debug_level" || len(vals) < 2 {
 				continue
 			}
