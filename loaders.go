@@ -147,9 +147,17 @@ func extractArchiveToTempGaps(archivePath string, progressFunc func(string, int)
 // not found" can never hide "sssd.conf not extracted". Diagnostics are added
 // after the analysis, so the report is canonicalized again: the ordering pass
 // runs at the end of the pipeline, and a late diagnostic must not break it.
-func attachExtractionGaps(r *ReportData, archivePath string, gaps []extractionGap) {
+//
+// An anonymized report names the archive "archive": the diagnostics are added
+// after the anonymizer ran, and the path the caller chose (often a case
+// directory) is not covered by any domain rule. A path can be anything, and the
+// report promises that a shared copy carries no customer name.
+func attachExtractionGaps(r *ReportData, archivePath string, gaps []extractionGap, anonymized bool) {
 	if len(gaps) == 0 {
 		return
+	}
+	if anonymized {
+		archivePath = "archive"
 	}
 	diags := make([]Diagnostic, 0, len(gaps))
 	for _, g := range gaps {

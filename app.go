@@ -153,7 +153,7 @@ func (a *App) Analyze(targetPath string, anonymize bool) (ReportData, error) {
 	}
 
 	report := analyzeData(a.analysisContext(), dirPath, anonymize, progressFunc)
-	attachExtractionGaps(&report, targetPath, gaps)
+	attachExtractionGaps(&report, targetPath, gaps, anonymize)
 	progressFunc(constants.MsgAnalysisComplete, constants.ProgressComplete)
 	a.surfaceDefinitionProblems(report)
 	return report, nil
@@ -229,8 +229,8 @@ func (a *App) Compare(pathA, pathB string, anonymize bool) (ComparisonReport, er
 	}
 
 	report := CompareConfigsAnonymized(dirA, dirB, anonymize, progressFunc)
-	attachExtractionGaps(&report.A, pathA, gapsA)
-	attachExtractionGaps(&report.B, pathB, gapsB)
+	attachExtractionGaps(&report.A, pathA, gapsA, anonymize)
+	attachExtractionGaps(&report.B, pathB, gapsB, anonymize)
 	progressFunc(constants.MsgAnalysisComplete, constants.ProgressComplete)
 	return report, nil
 }

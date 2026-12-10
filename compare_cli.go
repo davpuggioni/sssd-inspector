@@ -48,8 +48,8 @@ func runCompare(pathA, pathB string, anonymize, genJSON bool) error {
 	}
 
 	result := CompareConfigsAnonymized(extractDirA, extractDirB, anonymize, progressFunc)
-	attachExtractionGaps(&result.A, pathA, gapsA)
-	attachExtractionGaps(&result.B, pathB, gapsB)
+	attachExtractionGaps(&result.A, pathA, gapsA, anonymize)
+	attachExtractionGaps(&result.B, pathB, gapsB, anonymize)
 
 	fmt.Print(buildCompareText(pathA, pathB, result))
 

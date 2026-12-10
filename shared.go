@@ -77,7 +77,7 @@ func runCLI(path string, genTxt bool, genHtml bool, anonymize bool, genJSON bool
 
 	// Use the updated analyzeData signature
 	report := analyzeData(context.Background(), dirPath, anonymize, progressFunc)
-	attachExtractionGaps(&report, path, gaps)
+	attachExtractionGaps(&report, path, gaps, anonymize)
 
 	printDefinitionDiagnostics(report)
 

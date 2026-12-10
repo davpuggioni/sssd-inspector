@@ -143,7 +143,7 @@ func TestAttachExtractionGapsAddsADiagnostic(t *testing.T) {
 
 	attachExtractionGaps(&r, "/tmp/supportconfig.tar.xz", []extractionGap{
 		{Name: "sssd.conf", Reason: "larger than the 2 GiB per-file limit"},
-	})
+	}, false)
 
 	if len(r.Diagnostics) != 1 {
 		t.Fatalf("diagnostics = %+v, want one", r.Diagnostics)
@@ -166,9 +166,26 @@ func TestAttachExtractionGapsAddsADiagnostic(t *testing.T) {
 
 	// No gaps, no diagnostic: a clean extraction must not add noise.
 	var clean ReportData
-	attachExtractionGaps(&clean, "/tmp/x.tar.xz", nil)
+	attachExtractionGaps(&clean, "/tmp/x.tar.xz", nil, false)
 	if len(clean.Diagnostics) != 0 {
 		t.Errorf("a clean extraction added %d diagnostic(s)", len(clean.Diagnostics))
+	}
+
+	// An anonymized report must not carry the path the caller chose: the
+	// diagnostics are added after the anonymizer ran, and a path is not covered
+	// by any domain rule (a case directory often names the customer).
+	var anon ReportData
+	attachExtractionGaps(&anon, "/home/analyst/cases/acme/supportconfig.tar.xz", []extractionGap{
+		{Name: "sssd.conf", Reason: "did not fit the archive's extraction budget"},
+	}, true)
+	if len(anon.Diagnostics) != 1 {
+		t.Fatalf("diagnostics = %+v, want one", anon.Diagnostics)
+	}
+	if anon.Diagnostics[0].File != "archive" {
+		t.Errorf("diagnostic file = %q, want the neutral label", anon.Diagnostics[0].File)
+	}
+	if strings.Contains(anon.Diagnostics[0].File, "acme") || strings.Contains(anon.Diagnostics[0].Message, "acme") {
+		t.Errorf("the anonymized diagnostic carries the path: %+v", anon.Diagnostics[0])
 	}
 }
 
