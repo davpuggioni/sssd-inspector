@@ -82,8 +82,24 @@ func canonicalizeReport(r *ReportData) {
 
 	sort.SliceStable(r.Timeline, func(i, j int) bool {
 		a, b := r.Timeline[i], r.Timeline[j]
-		if a.Timestamp != b.Timestamp {
-			return a.Timestamp < b.Timestamp
+		// Compare the PARSED instants, not the raw strings: the timeline
+		// carries the timestamp as the log line spelled it — SSSD native
+		// ("2026-10-01 09:00:00"), ISO 8601 ("2026-10-01T09:00:00Z"), syslog
+		// ("Oct  1 09:00:00") and the sentinel "Unknown Time" — and sorted as
+		// text those interleave wrongly ("Unknown" before a date, "O" after
+		// "2", ISO's "T" before a space). normalizeTimestamp is the same
+		// parser the timeline builder sorts with, so the two agree.
+		ta, tb := normalizeTimestamp(a.Timestamp), normalizeTimestamp(b.Timestamp)
+		if ta != tb {
+			// An unparseable timestamp sorts last: the row is still shown, but it
+			// cannot claim to be the earliest event of the incident.
+			if ta == "" {
+				return false
+			}
+			if tb == "" {
+				return true
+			}
+			return ta < tb
 		}
 		if a.Message != b.Message {
 			return a.Message < b.Message

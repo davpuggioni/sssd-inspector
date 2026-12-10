@@ -125,6 +125,56 @@ func TestCanonicalizeReportOrdersBySeverityThenName(t *testing.T) {
 	}
 }
 
+// The timeline keeps the timestamp as the log line spelled it, in every format
+// the single-pass parser accepts. Sorting those strings as text put "Unknown
+// Time" first, an ISO stamp before an SSSD one and a syslog date after both:
+// the order must come from the parsed instant, with the unparseable rows last.
+func TestCanonicalizeTimelineUsesTheParsedInstant(t *testing.T) {
+	r := ReportData{Timeline: []TimelineEvent{
+		{Timestamp: "Unknown Time", Message: "no-timestamp"},
+		{Timestamp: "Oct  1 09:00:00", Message: "syslog-09"},
+		{Timestamp: "2026-10-01T10:00:00Z", Message: "iso-10"},
+		{Timestamp: "2026-10-01 11:00:00", Message: "native-11"},
+		{Timestamp: "", Message: "empty"},
+		{Timestamp: "2026-10-01 09:00:00", Message: "native-09"},
+	}}
+
+	canonicalizeReport(&r)
+
+	want := []string{"native-09", "syslog-09", "iso-10", "native-11", "empty", "no-timestamp"}
+	got := make([]string, len(r.Timeline))
+	for i, ev := range r.Timeline {
+		got[i] = ev.Message
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("timeline order = %v, want %v", got, want)
+	}
+}
+
+// Every scenario must come out in chronological order, whatever timestamp
+// formats its logs use, and the rows without a parsable stamp must be last.
+func TestScenarioTimelinesAreChronological(t *testing.T) {
+	for _, id := range discoverScenarios(t) {
+		rep := runScenario(t, id)
+		last := ""
+		unknownSeen := false
+		for _, ev := range rep.Timeline {
+			ts := normalizeTimestamp(ev.Timestamp)
+			if ts == "" {
+				unknownSeen = true
+				continue
+			}
+			if unknownSeen {
+				t.Fatalf("scenario %s: event %q with a parsed timestamp follows one without", id, ev.Timestamp)
+			}
+			if last != "" && ts < last {
+				t.Fatalf("scenario %s: timeline goes back in time: %q after %q", id, ts, last)
+			}
+			last = ts
+		}
+	}
+}
+
 // TestAnalysisProducesTheSameBytesTwice runs the whole pipeline twice on the
 // same input. Timestamp is the only field that may differ (it is the wall
 // clock): everything else, KB scores included, must serialize to the same

@@ -20,6 +20,18 @@
   scenarios serializing to the same bytes. A hash comparison over the whole
   corpus showed the pass changes the bytes of all 58 scenarios, and removing it
   fails `TestAnalysisOutputIsAlreadyCanonical`.
+* **The timeline is ordered by the parsed instant, not by its text.** The
+  timeline keeps the timestamp as the log line spelled it — SSSD native
+  (`2026-10-01 09:00:00`), ISO 8601 (`2026-10-01T09:00:00Z`), syslog
+  (`Oct  1 09:00:00`) and the sentinel `Unknown Time` — and sorting those
+  strings put `Unknown Time` first, the ISO stamp before the native one and the
+  syslog row last. `canonicalizeReport` now compares `normalizeTimestamp`, the
+  same parser the timeline builder uses, and keeps the rows without a parsable
+  stamp at the end.
+* **Tests**: `TestCanonicalizeTimelineUsesTheParsedInstant` mixes all four
+  forms; `TestScenarioTimelinesAreChronological` checks every scenario. The
+  corpus, however, only contains native timestamps, so the mixed-format case is
+  covered by the unit test alone.
 * **Corpus regenerated**: 8 manifests now also pin the graph-only rules the
   renderer writes (`log:log-error`, `log:kb-suggestion`): the earlier commit
   that taught the renderer to emit `graph_findings` had not been applied to
