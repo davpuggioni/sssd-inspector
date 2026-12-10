@@ -66,7 +66,11 @@
   corpus scenario `mixed-timestamp-timeline` carries one line per format — SSSD
   native, ISO 8601, syslog and one with no date — written out of order, and
   `TestMixedTimestampScenarioOrdersTheTimeline` pins the order the full pipeline
-  produces for it: 09:10, 09:25, 09:40, undated last.
+  produces for it: 09:10 SSSD, 09:20 ISO, then the syslog row, undated last. The
+  syslog line carries no year (the parser takes the current one), so it says
+  "Dec 31": it stays the latest dated row in every year and the expectation
+  does not expire. The unit test builds its dated rows with the current year for
+  the same reason.
 * **Corpus regenerated**: 8 manifests now also pin the graph-only rules the
   renderer writes (`log:log-error`, `log:kb-suggestion`): the earlier commit
   that taught the renderer to emit `graph_findings` had not been applied to

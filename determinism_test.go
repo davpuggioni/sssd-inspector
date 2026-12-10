@@ -9,9 +9,11 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"math"
 	"reflect"
 	"testing"
+	"time"
 )
 
 // shuffleSlices reverses every slice the canonicalizer touches. If the
@@ -131,13 +133,19 @@ func TestCanonicalizeReportOrdersFindingsBySeverityThenName(t *testing.T) {
 // Time" first, an ISO stamp before an SSSD one and a syslog date after both:
 // the order must come from the parsed instant, with the unparseable rows last.
 func TestCanonicalizeTimelineUsesTheParsedInstant(t *testing.T) {
+	// The syslog stamp has no year: normalizeTimestamp takes the current one, so
+	// the dated rows use the current year too and the expectation holds in any
+	// year. Sorted as text, "Oct  1 ..." would come after every dated row.
+	year := time.Now().Year()
+	dated := func(suffix string) string { return fmt.Sprintf("%d%s", year, suffix) }
+
 	r := ReportData{Timeline: []TimelineEvent{
 		{Timestamp: "Unknown Time", Message: "no-timestamp"},
 		{Timestamp: "Oct  1 09:00:00", Message: "syslog-09"},
-		{Timestamp: "2026-10-01T10:00:00Z", Message: "iso-10"},
-		{Timestamp: "2026-10-01 11:00:00", Message: "native-11"},
+		{Timestamp: dated("-10-01T10:00:00Z"), Message: "iso-10"},
+		{Timestamp: dated("-10-01 11:00:00"), Message: "native-11"},
 		{Timestamp: "", Message: "empty"},
-		{Timestamp: "2026-10-01 09:00:00", Message: "native-09"},
+		{Timestamp: dated("-10-01 09:00:00"), Message: "native-09"},
 	}}
 
 	canonicalizeReport(&r)
@@ -156,13 +164,17 @@ func TestCanonicalizeTimelineUsesTheParsedInstant(t *testing.T) {
 // line can have — SSSD native, ISO 8601, syslog and none at all — written out of
 // order in the file. The whole pipeline, not just the comparator, must sort by
 // the parsed instant and keep the undated row last.
+//
+// The syslog row says "Dec 31": its year comes from the clock, so it is always
+// the latest of the dated rows whatever the current year is. The expected order
+// below therefore does not expire.
 func TestMixedTimestampScenarioOrdersTheTimeline(t *testing.T) {
 	rep := runScenario(t, "mixed-timestamp-timeline")
 
 	want := []string{
-		"2026-03-03 09:10:00",  // SSSD native
-		"Mar  3 09:25:00",      // syslog (the year comes from the clock)
-		"2026-03-03T09:40:00Z", // ISO 8601
+		"2026-01-02 09:10:00",  // SSSD native
+		"2026-01-02T09:20:00Z", // ISO 8601
+		"Dec 31 09:25:00",      // syslog (the year comes from the clock)
 		"Unknown Time",         // the line has no timestamp at all
 	}
 	got := make([]string, len(rep.Timeline))

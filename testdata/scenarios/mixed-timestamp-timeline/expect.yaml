@@ -1,6 +1,6 @@
 id: mixed-timestamp-timeline
 title: Timestamp misti (SSSD, ISO 8601, syslog, riga senza data)
-notes: 'Difetto iniettato: le quattro righe di sssd.txt portano lo stesso tipo di segnale diagnostico scritto in quattro formati di data diversi, e in ordine sparso. Il test verifica che la timeline esca in ordine cronologico (09:10 SSSD, 09:25 syslog, 09:40 ISO) con la riga senza data in fondo, non nell''ordine del file.'
+notes: 'Difetto iniettato: le quattro righe di sssd.txt portano lo stesso tipo di segnale diagnostico scritto in quattro formati di data diversi, e in ordine sparso. Il test verifica che la timeline esca in ordine cronologico (09:10 SSSD, 09:20 ISO, 31 dic syslog) con la riga senza data in fondo, non nell''ordine del file. Il syslog non porta l''anno, quindi usa il 31 dicembre: resta l''ultima riga datata in qualunque anno, e il test non scade.'
 findings:
   - rule_id: correlate:dns-srv-failure
     severity: error

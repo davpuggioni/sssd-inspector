@@ -1,4 +1,4 @@
 [sssd[be[example.test]]] [resolve_srv] (0x0020): Failed to resolve host 'dc01.example.test'
-2026-03-03T09:40:00Z [sssd[be[example.test]]] [sdap_connect] (0x0040): Unable to establish connection
-(2026-03-03 09:10:00): [sssd[be[example.test]]] [resolv_srv] (0x0020): Service resolving timeout reached
-Mar  3 09:25:00 testhost01 sssd[be[example.test]]: [be_dnssrv_timeout] (0x0100): Going offline!
+2026-01-02T09:20:00Z [sssd[be[example.test]]] [sdap_connect] (0x0040): Unable to establish connection
+(2026-01-02 09:10:00): [sssd[be[example.test]]] [resolv_srv] (0x0020): Service resolving timeout reached
+Dec 31 09:25:00 testhost01 sssd[be[example.test]]: [be_dnssrv_timeout] (0x0100): Going offline!
