@@ -30,7 +30,8 @@ func sortedMapKeys[V any](m map[string]V) []string {
 }
 
 // canonicalizeReport imposes the order on the lists that are collected from
-// maps, or whose order the report is defined to have.
+// maps. Lists whose producer is sequential and whose order carries meaning
+// (problems, warnings, suggestions, matched articles) are left as they are.
 func canonicalizeReport(r *ReportData) {
 	// Collected while ranging the parsed config: critical first, then by the
 	// fields that identify the finding.
@@ -57,8 +58,15 @@ func canonicalizeReport(r *ReportData) {
 		return a.RuleID < b.RuleID
 	})
 
-	sort.Strings(r.Problems)
-	sort.Strings(r.Warnings)
+	// Problems and Warnings are deliberately NOT sorted: their order is the
+	// analysis order, and that order is the priority. Each phase appends its
+	// findings, the structural ones first (missing keytab, no time sync, no
+	// nameservers, PAM without pam_sss) and the correlated root causes last, as
+	// a chain ("DNS/SRV failed -> host resolve failed -> LDAP connect failed ->
+	// backend offline"). Alphabetical order buries those chains under the
+	// "[" prefix and separates the two lines of one sequence. The producers are
+	// sequential (the single-pass scan has no goroutines), so the order is the
+	// same on every run — checked by TestAnalysisProducesTheSameBytesTwice.
 
 	// The timeline keeps the timestamp as the log line spelled it — SSSD native
 	// ("2026-10-01 09:00:00"), ISO 8601 ("2026-10-01T09:00:00Z"), syslog

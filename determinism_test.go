@@ -25,8 +25,6 @@ func shuffleSlices(r *ReportData) {
 	reverse(len(r.ConfigFindings), func(i, j int) {
 		r.ConfigFindings[i], r.ConfigFindings[j] = r.ConfigFindings[j], r.ConfigFindings[i]
 	})
-	reverse(len(r.Problems), func(i, j int) { r.Problems[i], r.Problems[j] = r.Problems[j], r.Problems[i] })
-	reverse(len(r.Warnings), func(i, j int) { r.Warnings[i], r.Warnings[j] = r.Warnings[j], r.Warnings[i] })
 	reverse(len(r.Timeline), func(i, j int) { r.Timeline[i], r.Timeline[j] = r.Timeline[j], r.Timeline[i] })
 	reverse(len(r.Graph.Entities), func(i, j int) {
 		r.Graph.Entities[i], r.Graph.Entities[j] = r.Graph.Entities[j], r.Graph.Entities[i]
@@ -47,8 +45,6 @@ func sampleReport() ReportData {
 			{Severity: SevError, Category: "join", Message: "a", RuleID: "r1"},
 			{Severity: SevWarning, Category: "dns", Message: "a", RuleID: "r3"},
 		},
-		Problems: []string{"second problem", "first problem"},
-		Warnings: []string{"w2", "w1"},
 		Timeline: []TimelineEvent{
 			{Timestamp: "2026-10-01 10:00:00", Message: "later", RawLog: "L"},
 			{Timestamp: "2026-10-01 09:00:00", Message: "earlier", RawLog: "E"},
@@ -83,6 +79,36 @@ func TestCanonicalizeReportIsOrderIndependent(t *testing.T) {
 
 	if string(firstJSON) != string(secondJSON) {
 		t.Fatalf("two equal reports canonicalized to different bytes:\n%s\n%s", firstJSON, secondJSON)
+	}
+}
+
+// Alphabetical order is NOT the order of these two lists: it is the analysis
+// order, which is the priority (structural problems first, correlated root
+// causes last, as the chain they describe). Sorting them by text would also
+// split a chain or invert it. This pins the decision.
+func TestCanonicalizeKeepsProblemsAndWarningsInAnalysisOrder(t *testing.T) {
+	problems := []string{
+		"No Kerberos Keytab (Machine Account) principal found. AD join might be broken.",
+		"[CORRELATED ROOT CAUSE] Backend went OFFLINE and online authentication subsequently failed.",
+		"[CORRELATED ROOT CAUSE] DNS/SRV service discovery failure (sequence: SRV timeout -> host/SRV resolve fail -> LDAP connect fail -> backend offline).",
+	}
+	warnings := []string{
+		"[TUNING] No LDAP timeout specified.",
+		"CONFIGURATION WARNING: unknown parameter 'ldap_url' in section [domain/example.test].",
+		"[SECURITY] Legacy 'rc4-hmac' encryption found in /etc/krb5.conf.",
+	}
+	r := ReportData{
+		Problems: append([]string(nil), problems...),
+		Warnings: append([]string(nil), warnings...),
+	}
+
+	canonicalizeReport(&r)
+
+	if !reflect.DeepEqual(r.Problems, problems) {
+		t.Fatalf("problems were reordered:\n got %q\nwant %q", r.Problems, problems)
+	}
+	if !reflect.DeepEqual(r.Warnings, warnings) {
+		t.Fatalf("warnings were reordered:\n got %q\nwant %q", r.Warnings, warnings)
 	}
 }
 

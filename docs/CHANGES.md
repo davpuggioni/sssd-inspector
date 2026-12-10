@@ -10,9 +10,9 @@
   a total order with explicit tie-breakers and runs once at the end of
   `finalizeReport`, which both the supportconfig and the raw-log pipeline call.
   It sorts the config findings (severity, category, message, provenance, rule),
-  problems and warnings, the timeline and the graph nodes and edges; compare
-  mode returns sorted `common` / `only_in_a` / `only_in_b` lists, which are
-  built by ranging two maps.
+  the timeline and the graph nodes and edges; compare mode returns sorted
+  `common` / `only_in_a` / `only_in_b` lists, which are built by ranging two
+  maps.
 * **The KB scores depended on it too.** `cosineSimilarity` and `kbBM25` summed
   over maps, and float addition is not associative: the last digit of a score
   changed between runs. Both now sum over `sortedMapKeys`, and the suggestion
@@ -22,6 +22,14 @@
   deterministic producer; the suggestions are ranked by BM25 and truncated to
   the top three, so re-sorting them by the cosine score shown in the report
   would have inverted the intended ranking.
+* **Problems and warnings keep the analysis order, because that order is the
+  priority.** Each phase appends its findings — the structural ones first, the
+  correlated root causes last, as the chain they describe. Alphabetical order
+  not only buried them under the `[` prefix: in `dns-failover-chain` it put
+  "Backend went OFFLINE" before the DNS/SRV failure that caused it, so the
+  chain read backwards. The producers are sequential (the single-pass scan
+  starts no goroutines) and ten runs per scenario gave the same sequence.
+  `TestCanonicalizeKeepsProblemsAndWarningsInAnalysisOrder` pins it.
 * **Tests**: `determinism_test.go` pins the order independence (reverse the
   slices, canonicalize, compare bytes), the canonical shape of a real analysis,
   the stability of the two scores over 200 runs, and two full runs of three
