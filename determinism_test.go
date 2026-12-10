@@ -259,24 +259,31 @@ func TestScenarioTimelinesAreChronological(t *testing.T) {
 // same input. Timestamp is the only field that may differ (it is the wall
 // clock): everything else, KB scores included, must serialize to the same
 // bytes.
+//
+// Every scenario runs, not a sample. Map iteration order is random in Go, so a
+// nondeterministic loop anywhere in the pipeline fires on one input in a few
+// runs and on another almost never: a fixed sample of three left the guard
+// dependent on which scenario the bug happened to touch.
 func TestAnalysisProducesTheSameBytesTwice(t *testing.T) {
-	for _, id := range []string{"catalog-typo", "tls-sasl-chain", "samba-winbind-double-join"} {
-		first := runScenario(t, id)
-		second := runScenario(t, id)
-		first.Timestamp = ""
-		second.Timestamp = ""
+	for _, id := range discoverScenarios(t) {
+		t.Run(id, func(t *testing.T) {
+			first := runScenario(t, id)
+			second := runScenario(t, id)
+			first.Timestamp = ""
+			second.Timestamp = ""
 
-		a, err := json.Marshal(first)
-		if err != nil {
-			t.Fatal(err)
-		}
-		b, err := json.Marshal(second)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !bytes.Equal(a, b) {
-			t.Fatalf("scenario %s: the second run differs from the first", id)
-		}
+			a, err := json.Marshal(first)
+			if err != nil {
+				t.Fatal(err)
+			}
+			b, err := json.Marshal(second)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(a, b) {
+				t.Fatalf("the second run differs from the first")
+			}
+		})
 	}
 }
 
@@ -284,30 +291,39 @@ func TestAnalysisProducesTheSameBytesTwice(t *testing.T) {
 // cannot change a byte. This fails if the pass at the end of the pipeline is
 // removed, even when a single run happens to keep its insertion order.
 func TestAnalysisOutputIsAlreadyCanonical(t *testing.T) {
-	for _, id := range []string{"catalog-typo", "tls-sasl-chain", "log-burst-and-kb-suggestion"} {
-		rep := runScenario(t, id)
-		rep.Timestamp = ""
-		want, err := json.Marshal(rep)
-		if err != nil {
-			t.Fatal(err)
-		}
+	for _, id := range discoverScenarios(t) {
+		t.Run(id, func(t *testing.T) {
+			assertScenarioIsCanonical(t, id)
+		})
+	}
+}
 
-		var shuffled ReportData
-		if err := json.Unmarshal(want, &shuffled); err != nil {
-			t.Fatal(err)
-		}
-		// Reverse every slice: a report that carries a total order comes back
-		// to the same bytes after a canonicalize pass.
-		shuffleSlices(&shuffled)
-		canonicalizeReport(&shuffled)
-		shuffled.Timestamp = ""
-		got, err := json.Marshal(shuffled)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !bytes.Equal(want, got) {
-			t.Fatalf("scenario %s: the report is not in canonical order (re-ordering changed its bytes)", id)
-		}
+// assertScenarioIsCanonical is the body of the guard, so one scenario can also
+// be checked on its own while a failure is under investigation.
+func assertScenarioIsCanonical(t *testing.T, id string) {
+	t.Helper()
+	rep := runScenario(t, id)
+	rep.Timestamp = ""
+	want, err := json.Marshal(rep)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var shuffled ReportData
+	if err := json.Unmarshal(want, &shuffled); err != nil {
+		t.Fatal(err)
+	}
+	// Reverse every slice: a report that carries a total order comes back to
+	// the same bytes after a canonicalize pass.
+	shuffleSlices(&shuffled)
+	canonicalizeReport(&shuffled)
+	shuffled.Timestamp = ""
+	got, err := json.Marshal(shuffled)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(want, got) {
+		t.Fatalf("the report is not in canonical order (re-ordering changed its bytes)")
 	}
 }
 

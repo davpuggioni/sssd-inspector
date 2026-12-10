@@ -1,5 +1,18 @@
 # Implementation Summary
 
+## 2026-12-10 — The determinism guard covers the whole corpus
+
+* **Two guards read three scenarios each.** `TestAnalysisProducesTheSameBytesTwice`
+  and `TestAnalysisOutputIsAlreadyCanonical` named `catalog-typo`,
+  `tls-sasl-chain`, `samba-winbind-double-join` and one more, so a
+  nondeterministic loop — map iteration order is random — fired only when the
+  bug lived in the code path those inputs reach. That is exactly how
+  `catalog-typo` stayed flaky in one run out of six while the guard stayed
+  green.
+* Both now run every scenario discovered in `testdata/scenarios`, one subtest
+  per scenario, so a failure names the input. The cost is about half a second.
+* Checked with `-count=5` on the whole corpus: 5 clean passes, no flake.
+
 ## 2026-12-10 — An `ldap_access_filter` that SSSD ignores is reported
 
 * **The filter was accepted and then dropped, and the report stayed quiet.**
