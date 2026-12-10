@@ -5,6 +5,13 @@ findings:
   - rule_id: correlate:idmap-downstream
     severity: error
     min_count: 1
+graph_findings:
+  - rule_id: log:kb-suggestion
+    severity: warning
+    min_count: 2
+  - rule_id: log:log-error
+    severity: warning
+    min_count: 3
 graph_node_kinds:
   - entity=3
   - finding=6

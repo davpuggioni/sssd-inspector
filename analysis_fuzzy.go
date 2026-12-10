@@ -134,19 +134,24 @@ func kbTfIdf(tokens []string, df map[string]int, corpusSize int, isQuery bool) m
 
 // cosineSimilarity computes the cosine of two sparse vectors:
 // dot(a,b) / (||a|| * ||b||).
+//
+// The sums run over sorted keys: float addition is not associative, so
+// ranging the maps made the last digit of the score depend on the iteration
+// order, and the same analysis produced slightly different scores each run.
 func cosineSimilarity(a, b map[string]float64) float64 {
 	if len(a) == 0 || len(b) == 0 {
 		return 0
 	}
 	var dot, na, nb float64
-	for t, va := range a {
+	for _, t := range sortedMapKeys(a) {
+		va := a[t]
 		na += va * va
 		if vb, ok := b[t]; ok {
 			dot += va * vb
 		}
 	}
-	for _, vb := range b {
-		nb += vb * vb
+	for _, t := range sortedMapKeys(b) {
+		nb += b[t] * b[t]
 	}
 	if na == 0 || nb == 0 {
 		return 0
@@ -175,7 +180,9 @@ func kbBM25(query, doc map[string]float64, docLen, avgDocLen, corpusN int, df ma
 		avgDocLen = 1
 	}
 	var score float64
-	for term := range query {
+	// Sorted keys for the same reason as cosineSimilarity: the sum must not
+	// follow the map iteration order.
+	for _, term := range sortedMapKeys(query) {
 		n, inCorpus := df[term]
 		if !inCorpus {
 			continue
@@ -305,7 +312,8 @@ func analyzeKBSuggestions(timeline []TimelineEvent, kbArticles []TIDArticle, mat
 		score, bm25           float64
 	}
 	cands := make([]candidate, 0, len(best))
-	for tid, a := range best {
+	for _, tid := range sortedMapKeys(best) {
+		a := best[tid]
 		for i := range kbArticles {
 			if kbArticles[i].TIDID == tid {
 				cands = append(cands, candidate{

@@ -5,6 +5,10 @@ findings:
   - rule_id: correlate:backend-overload
     severity: warning
     min_count: 1
+graph_findings:
+  - rule_id: log:log-error
+    severity: warning
+    min_count: 3
 graph_node_kinds:
   - entity=3
   - finding=4

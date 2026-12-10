@@ -1,5 +1,30 @@
 # Implementation Summary
 
+## 2026-12-10 — The report is the same bytes on every run
+
+* **The output followed Go's map iteration order.** `ConfigFindings`, warnings,
+  timeline, temporal clusters, KB suggestions, diagnostics and the graph were
+  filled while ranging maps, so two runs of the same analysis could list the
+  same items in a different order. New `determinism.go` (`canonicalizeReport`,
+  `canonicalizeGraph`, `canonicalizeComparison`) imposes a total order with
+  explicit tie-breakers and runs once at the end of `finalizeReport`, which both
+  the supportconfig and the raw-log pipeline call. Compare mode also returns
+  sorted `common` / `only_in_a` / `only_in_b` lists.
+* **The KB scores depended on it too.** `cosineSimilarity` and `kbBM25` summed
+  over maps, and float addition is not associative: the last digit of a score
+  changed between runs. Both now sum over `sortedMapKeys`, and the suggestion
+  candidates are assembled from sorted keys.
+* **Tests**: `determinism_test.go` pins the order independence (reverse the
+  slices, canonicalize, compare bytes), the canonical shape of a real analysis,
+  the stability of the two scores over 200 runs, and two full runs of three
+  scenarios serializing to the same bytes. A hash comparison over the whole
+  corpus showed the pass changes the bytes of all 58 scenarios, and removing it
+  fails `TestAnalysisOutputIsAlreadyCanonical`.
+* **Corpus regenerated**: 8 manifests now also pin the graph-only rules the
+  renderer writes (`log:log-error`, `log:kb-suggestion`): the earlier commit
+  that taught the renderer to emit `graph_findings` had not been applied to
+  them, so the update surfaced the drift. Counts reviewed, all green.
+
 ## 2026-12-10 — The session cache is flushed before it replaces the old one
 
 * **The atomic write was not durable.** `writeSessionFile` wrote the temp file,

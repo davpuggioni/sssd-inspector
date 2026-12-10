@@ -335,6 +335,11 @@ func finalizeReport(r *ReportData, dirPath string, anonymize bool, progressFunc 
 		}
 		anonymizeReport(r, dirPath, extraTokens...)
 	}
+
+	// Last step, after the graph exists and the anonymizer has collapsed the
+	// entities that now share an ID: impose a total order on everything the
+	// analysis collected from a map, so the same input yields the same bytes.
+	canonicalizeReport(r)
 }
 
 // redactToken is an identity value harvested from evidence (raw SSSD logs)
@@ -1148,7 +1153,7 @@ func CompareConfigsAnonymized(dirA, dirB string, anonymize bool, progressFunc fu
 
 	progressFunc(constants.MsgAnalysisComplete, constants.ProgressComplete)
 
-	return ComparisonReport{
+	comparison := ComparisonReport{
 		A:          reportA,
 		B:          reportB,
 		Common:     common,
@@ -1156,4 +1161,6 @@ func CompareConfigsAnonymized(dirA, dirB string, anonymize bool, progressFunc fu
 		OnlyInB:    onlyInB,
 		ScoreDelta: reportB.Summary.HealthScore - reportA.Summary.HealthScore,
 	}
+	canonicalizeComparison(&comparison)
+	return comparison
 }

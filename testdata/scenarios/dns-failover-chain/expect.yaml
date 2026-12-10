@@ -8,6 +8,13 @@ findings:
   - rule_id: correlate:offline-after-online
     severity: error
     min_count: 1
+graph_findings:
+  - rule_id: log:kb-suggestion
+    severity: warning
+    min_count: 1
+  - rule_id: log:log-error
+    severity: warning
+    min_count: 4
 graph_node_kinds:
   - entity=3
   - finding=7

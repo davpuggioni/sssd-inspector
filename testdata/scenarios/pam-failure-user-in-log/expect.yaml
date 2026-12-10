@@ -1,6 +1,13 @@
 id: pam-failure-user-in-log
 title: Riga PAM di autenticazione fallita che nomina l'utente con user=
 notes: 'Nessun difetto iniettato: il bundle e sano. La riga di sssd.txt serve alla guardia sui nomi utente del corpus, che legge l''account dal log (user=alice) e verifica che l''anonimizzazione non lo lasci nel report.'
+graph_findings:
+  - rule_id: log:kb-suggestion
+    severity: warning
+    min_count: 2
+  - rule_id: log:log-error
+    severity: warning
+    min_count: 1
 graph_node_kinds:
   - entity=3
   - finding=3
