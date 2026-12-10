@@ -487,6 +487,33 @@ func categoryFor(description string) string {
 // into a canonical YYYY-MM-DD HH:MM:SS representation for reliable sorting.
 // Returns an empty string if the timestamp cannot be parsed.
 func normalizeTimestamp(ts string) string {
+	return normalizeTimestampAt(ts, time.Now())
+}
+
+// syslogFutureTolerance covers the small lead a log line can have over the
+// analyser's clock: host drift, a timezone difference, a few hours. More than a
+// day ahead is not a log line from this year.
+const syslogFutureTolerance = 24 * time.Hour
+
+// withSyslogYear dates a syslog stamp, which carries no year. The current year
+// is the common case, but a stamp still in the future cannot be read from a log:
+// "Dec 31" read on 5 January belongs to the previous year, not to the next
+// December. Without this a burst that crosses the new year reads as eleven
+// months long, and the row sorts after everything else.
+func withSyslogYear(stamp, now time.Time) time.Time {
+	at := func(year int) time.Time {
+		return time.Date(year, stamp.Month(), stamp.Day(), stamp.Hour(), stamp.Minute(), stamp.Second(), 0, time.Local)
+	}
+	t := at(now.Year())
+	if t.After(now.Add(syslogFutureTolerance)) {
+		t = at(now.Year() - 1)
+	}
+	return t
+}
+
+// normalizeTimestampAt is normalizeTimestamp with an explicit clock, so the
+// syslog year rule can be tested without waiting for a new year.
+func normalizeTimestampAt(ts string, now time.Time) string {
 	// Already in SSSD native format
 	if t, err := time.Parse("2006-01-02 15:04:05", ts); err == nil {
 		return t.Format("2006-01-02 15:04:05")
@@ -519,10 +546,7 @@ func normalizeTimestamp(ts string) string {
 	}
 	for _, syslogFmt := range syslogFormats {
 		if t, err := time.Parse(syslogFmt, ts); err == nil {
-			// Use current year for syslog timestamps (they lack year info)
-			currentYear := time.Now().Year()
-			t = t.AddDate(currentYear-t.Year(), 0, 0)
-			return t.Format("2006-01-02 15:04:05")
+			return withSyslogYear(t, now).Format("2006-01-02 15:04:05")
 		}
 	}
 

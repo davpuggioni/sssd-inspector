@@ -133,24 +133,26 @@ func TestCanonicalizeReportOrdersFindingsBySeverityThenName(t *testing.T) {
 // Time" first, an ISO stamp before an SSSD one and a syslog date after both:
 // the order must come from the parsed instant, with the unparseable rows last.
 func TestCanonicalizeTimelineUsesTheParsedInstant(t *testing.T) {
-	// The syslog stamp has no year: normalizeTimestamp takes the current one, so
-	// the dated rows use the current year too and the expectation holds in any
-	// year. Sorted as text, "Oct  1 ..." would come after every dated row.
+	// 1 January 00:00 of the current year is never in the future, so the syslog
+	// rows stay in this year whatever the date of the run; the dated rows use
+	// the same year. Sorted as text the ISO row would come after both native
+	// rows, because a space sorts before "T".
 	year := time.Now().Year()
 	dated := func(suffix string) string { return fmt.Sprintf("%d%s", year, suffix) }
 
 	r := ReportData{Timeline: []TimelineEvent{
 		{Timestamp: "Unknown Time", Message: "no-timestamp"},
-		{Timestamp: "Oct  1 09:00:00", Message: "syslog-09"},
-		{Timestamp: dated("-10-01T10:00:00Z"), Message: "iso-10"},
-		{Timestamp: dated("-10-01 11:00:00"), Message: "native-11"},
+		{Timestamp: "Jan  1 00:00:00", Message: "syslog-00"},
+		{Timestamp: dated("-01-01T07:00:00Z"), Message: "iso-07"},
+		{Timestamp: dated("-01-01 08:00:00"), Message: "native-08"},
 		{Timestamp: "", Message: "empty"},
-		{Timestamp: dated("-10-01 09:00:00"), Message: "native-09"},
+		{Timestamp: dated("-01-01 06:00:00"), Message: "native-06"},
+		{Timestamp: "Jan  1 09:00:00", Message: "syslog-09"},
 	}}
 
 	canonicalizeReport(&r)
 
-	want := []string{"native-09", "syslog-09", "iso-10", "native-11", "empty", "no-timestamp"}
+	want := []string{"syslog-00", "native-06", "iso-07", "native-08", "syslog-09", "empty", "no-timestamp"}
 	got := make([]string, len(r.Timeline))
 	for i, ev := range r.Timeline {
 		got[i] = ev.Message
@@ -160,29 +162,72 @@ func TestCanonicalizeTimelineUsesTheParsedInstant(t *testing.T) {
 	}
 }
 
+// referenceInstant parses a stamp the way the documentation describes it: the
+// native and ISO formats carry their date, the syslog one gets the current year
+// unless that would put it more than a day in the future. It is the test's own
+// reader, not the code under test.
+func referenceInstant(ts string, now time.Time) (time.Time, bool) {
+	for _, layout := range []string{"2006-01-02 15:04:05", "2006-01-02T15:04:05Z"} {
+		if t, err := time.Parse(layout, ts); err == nil {
+			return t, true
+		}
+	}
+	if t, err := time.Parse("Jan  2 15:04:05", ts); err == nil {
+		at := time.Date(now.Year(), t.Month(), t.Day(), t.Hour(), t.Minute(), t.Second(), 0, time.UTC)
+		if at.After(now.Add(24 * time.Hour)) {
+			at = at.AddDate(-1, 0, 0)
+		}
+		return at, true
+	}
+	return time.Time{}, false
+}
+
 // The corpus scenario mixed-timestamp-timeline carries the four shapes a log
 // line can have — SSSD native, ISO 8601, syslog and none at all — written out of
 // order in the file. The whole pipeline, not just the comparator, must sort by
 // the parsed instant and keep the undated row last.
 //
-// The syslog row says "Dec 31": its year comes from the clock, so it is always
-// the latest of the dated rows whatever the current year is. The expected order
-// below therefore does not expire.
+// The syslog row has no year, so its place in the order depends on the clock:
+// that is the documented behaviour, and the expectation is computed from it
+// rather than written down, so the test does not expire on 1 January.
 func TestMixedTimestampScenarioOrdersTheTimeline(t *testing.T) {
 	rep := runScenario(t, "mixed-timestamp-timeline")
 
-	want := []string{
-		"2026-01-02 09:10:00",  // SSSD native
-		"2026-01-02T09:20:00Z", // ISO 8601
-		"Dec 31 09:25:00",      // syslog (the year comes from the clock)
-		"Unknown Time",         // the line has no timestamp at all
-	}
 	got := make([]string, len(rep.Timeline))
 	for i, ev := range rep.Timeline {
 		got[i] = ev.Timestamp
 	}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("timeline = %q, want %q", got, want)
+
+	// Coverage: the four shapes are all there, and the undated row is last.
+	wantSet := map[string]bool{
+		"2026-01-02 09:10:00":  true,
+		"2026-01-02T09:20:00Z": true,
+		"Dec 31 09:25:00":      true,
+		"Unknown Time":         true,
+	}
+	if len(got) != len(wantSet) {
+		t.Fatalf("timeline = %q, want one row per timestamp shape", got)
+	}
+	for _, ts := range got {
+		if !wantSet[ts] {
+			t.Fatalf("timeline carries an unexpected row %q: %q", ts, got)
+		}
+	}
+	if got[len(got)-1] != "Unknown Time" {
+		t.Fatalf("the row without a timestamp is not last: %q", got)
+	}
+
+	// Order: chronological by the parsed instant, whatever the year is.
+	now := time.Now()
+	for i := 0; i+1 < len(got)-1; i++ {
+		a, okA := referenceInstant(got[i], now)
+		b, okB := referenceInstant(got[i+1], now)
+		if !okA || !okB {
+			t.Fatalf("cannot read the timeline order from %q", got)
+		}
+		if b.Before(a) {
+			t.Fatalf("timeline is not chronological: %q after %q", got[i+1], got[i])
+		}
 	}
 }
 

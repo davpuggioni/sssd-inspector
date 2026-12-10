@@ -7,7 +7,79 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
+
+// TestNormalizeTimestampSyslogYear: a syslog stamp has no year, and a stamp
+// that is still in the future cannot come from a log. "Dec 31" read on 5
+// January belongs to the previous year; "Mar 3" read on 1 March two days later
+// is a line from last year, while "Mar 1 12:00" two hours ahead is ordinary
+// clock drift and stays in this year.
+func TestNormalizeTimestampSyslogYear(t *testing.T) {
+	cases := []struct {
+		name string
+		now  time.Time
+		in   string
+		want string
+	}{
+		{
+			name: "new year just passed",
+			now:  time.Date(2027, 1, 5, 10, 0, 0, 0, time.Local),
+			in:   "Dec 31 23:00:00",
+			want: "2026-12-31 23:00:00",
+		},
+		{
+			name: "last day seen from the next one",
+			now:  time.Date(2027, 12, 30, 10, 0, 0, 0, time.Local),
+			in:   "Dec 29 09:00:00",
+			want: "2027-12-29 09:00:00",
+		},
+		{
+			name: "two hours of clock drift stay in this year",
+			now:  time.Date(2027, 3, 1, 10, 0, 0, 0, time.Local),
+			in:   "Mar  1 12:00:00",
+			want: "2027-03-01 12:00:00",
+		},
+		{
+			name: "two days ahead is last year",
+			now:  time.Date(2027, 3, 1, 10, 0, 0, 0, time.Local),
+			in:   "Mar  3 09:00:00",
+			want: "2026-03-03 09:00:00",
+		},
+		{
+			name: "stamp with a year is taken as written",
+			now:  time.Date(2027, 1, 5, 10, 0, 0, 0, time.Local),
+			in:   "Jan  2 15:04:05 2024",
+			want: "2024-01-02 15:04:05",
+		},
+		{
+			name: "native format is untouched",
+			now:  time.Date(2027, 1, 5, 10, 0, 0, 0, time.Local),
+			in:   "2026-10-01 09:00:00",
+			want: "2026-10-01 09:00:00",
+		},
+		{
+			name: "ISO format is untouched",
+			now:  time.Date(2027, 1, 5, 10, 0, 0, 0, time.Local),
+			in:   "2026-10-01T10:00:00Z",
+			want: "2026-10-01 10:00:00",
+		},
+		{
+			name: "unparsable stamp stays empty",
+			now:  time.Date(2027, 1, 5, 10, 0, 0, 0, time.Local),
+			in:   "Unknown Time",
+			want: "",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := normalizeTimestampAt(tc.in, tc.now); got != tc.want {
+				t.Errorf("normalizeTimestampAt(%q) = %q, want %q", tc.in, got, tc.want)
+			}
+		})
+	}
+}
 
 // Test: Verify the RC4 Downgrade bug is reported in Tuning
 //

@@ -1,5 +1,22 @@
 # Implementation Summary
 
+## 2026-12-10 — A syslog stamp cannot be from next year
+
+* **"Dec 31" read on 5 January was dated to the next December.** Syslog lines
+  carry no year and `normalizeTimestamp` always used the current one, so a log
+  written last December sorted eleven months later: the timeline placed it after
+  the January events, and the temporal clusters and the causal sequences read a
+  burst that crossed the new year as two unrelated incidents.
+  `withSyslogYear` keeps the current year unless that puts the stamp more than a
+  day ahead of the clock (24 hours allows ordinary drift and timezone gaps), and
+  in that case uses the previous year. `normalizeTimestampAt` takes an explicit
+  clock so the rule is testable without waiting for a new year.
+* **Tests**: `TestNormalizeTimestampSyslogYear` covers the new-year case,
+  clock drift within the day, a stamp two days ahead, the format that already
+  carries a year, and the untouched native and ISO formats. The timeline tests
+  now compute the syslog row's place from the same documented rule, so they do
+  not expire on 1 January.
+
 ## 2026-12-10 — A file the archive skipped is named in the report
 
 * **The report could say "sssd.conf not found" when the extractor had skipped
