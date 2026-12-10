@@ -642,7 +642,7 @@ go tool pprof http://localhost:6060/debug/pprof/goroutine
 5. **Test binaries** on target platforms
 6. **Create release tag**, named after the version in `constants.AppVersion`:
    ```bash
-   git tag -a v0.2.7 -m "Release version 0.2.7"
-   git push origin v0.2.7
+   git tag -a v0.2.8 -m "Release version 0.2.8"
+   git push origin v0.2.8
    ```
 7. **Upload binaries** to release platform

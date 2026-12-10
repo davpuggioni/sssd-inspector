@@ -6,6 +6,25 @@
 
 ## ✨ Features
 
+### What's new in 0.2.8
+- **The report says what it does not know**: a file the archive did not
+  extract is named in the report (`Not extracted: …`), every finding carries
+  `doc_version` (the SSSD documentation it was judged by), and a
+  `min_sssd_version` on a KB article is enforced.
+- **New rule `access:ldap-filter-ignored`**: `ldap_access_filter` on a domain
+  whose effective access provider does not read it (for example `id_provider =
+  ad` without `access_provider = ldap`) is now reported. SSSD ignores the
+  option there, so every authenticated user is granted access.
+- **Anonymization closes two gaps**: the Samba workgroup and the domain in
+  front of a qualified account (`CORP\user`) are redacted, and an anonymized
+  report no longer carries the path of the archive it was extracted from.
+- **Timelines**: a syslog stamp is no longer dated to next year when read just
+  after 1 January, an ISO stamp without a timezone is parsed, and a timestamp
+  without a year no longer depends on the month of the run.
+- **Fewer false alarms**: an option the catalog does not know is not called a
+  typo on a host newer than the catalog, and the health score charges each
+  finding once instead of twice.
+
 ### License
 
 This program is released under the terms of the **GNU General Public License
@@ -19,7 +38,7 @@ The license note is also printed at the bottom of every generated report.
 - **PII-safe** — graph labels, values, and evidence are anonymized alongside the rest of the report
 
 ### Executive Summary & Scoring (Phase 3+)
-- **Health Score (0-100)** — weighted penalty model over all findings (critical ×25, error ×12, problem ×4, warning ×2, log-error ×3)
+- **Health Score (0-100)** — weighted penalty model over all findings (critical ×25, error ×12, problem ×4, warning ×2, log-error ×3); each defect is charged once, even when the report shows it in both the findings list and the plain-text warnings
 - **Dominant root-cause inference** — the most weighted finding category drives the triage headline
 - **Temporal Clusters** — sliding-window (300 s) bursts of the same diagnostic event = retry loops, timeouts, offline flapping
 - **KB Suggestions (TF-IDF)** — log lines that match no known pattern are fuzzy-correlated (cosine similarity) with the Knowledge Base corpus
@@ -48,9 +67,9 @@ The license note is also printed at the bottom of every generated report.
   - **IPA/FreeIPA** — HBAC rule evaluation, SELinux user mapping, cross-forest AD trusts
   - **OAuth2/OIDC** — Identity Provider configuration validation
   - **And many more** — Sudo, SSH, InfoPipe, PAC, proxy providers
-- **Knowledge Base Integration** — 16 bundled JSON articles (TIDs) correlated with log evidence for precise troubleshooting
+- **Knowledge Base Integration** — 16 bundled JSON articles (TIDs) correlated with log evidence for precise troubleshooting; an article that declares `min_sssd_version` is skipped on a host that runs an older SSSD, where the bug it explains cannot exist
 - **Samba/winbind next to SSSD** — reads `smb.conf` from the supportconfig (falling back to `etc.txt`), rebuilds the winbind wiring from `nsswitch.conf`, `pam.txt` and `systemd.txt`, and compares the Samba idmap backend and ranges (the `*` default interval included) with the SSSD domain Samba joins: a divergent backend, an overlapping range, a missing `idmap_sss` module and a second identity stack on the same lookup each become a finding, in the TXT, HTML and window reports
-- **PII Anonymization** — Built-in redaction of IPv4/IPv6, MAC, email, domain/realm (including the `dc=` spelling), hostname (FQDN, short and syslog forms), sssd.conf identity values (bind DN, search bases, SASL principal, the simple access provider's user lists), user names in log excerpts and distinguished names for safe report sharing; opt-in via `-anonymize` (CLI) or the GUI checkbox; provenance fields (`source_key`/`source_path`) are redacted while keeping the actionable `domain/` section structure. The bind password (`ldap_default_authtok`) is hidden as `***` even without the toggle; the full list of removed and kept values is in `docs/anonymization.md`
+- **PII Anonymization** — Built-in redaction of IPv4/IPv6, MAC, email, domain/realm (including the `dc=` spelling), hostname (FQDN, short and syslog forms), sssd.conf identity values (bind DN, search bases, SASL principal, the simple access provider's user lists), user names in log excerpts, the domain in front of a qualified account (`CORP\\user`), the Samba workgroup and distinguished names for safe report sharing; opt-in via `-anonymize` (CLI) or the GUI checkbox; provenance fields (`source_key`/`source_path`) are redacted while keeping the actionable `domain/` section structure. The bind password (`ldap_default_authtok`) is hidden as `***` even without the toggle; the full list of removed and kept values is in `docs/anonymization.md`
 
 ### Raw SSSD Log Mode (`-logdir`)
 - **Available in the CLI and the GUI** — `-logdir <path>` on the terminal, or the **SSSD logs** entry of the GUI's analysis mode selector (the same analysis, the same path resolution and the same error messages)
@@ -647,7 +666,7 @@ The application supports YAML-based configuration in multiple locations (checked
 # SSSD Inspector Configuration
 app:
   name: "SSSD Inspector"
-  version: "0.2.7"
+  version: "0.2.8"
 
 analysis:
   max_file_size: "100MB"

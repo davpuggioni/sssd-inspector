@@ -1,5 +1,29 @@
 # Implementation Summary
 
+## 2026-12-10 — Version 0.2.8
+
+Release cut after the nine hardening points and the three audits above. User
+visible changes since 0.2.7:
+
+* An archive that skipped a file names it in the report (`Diagnostics`, with the
+  reason), in the CLI, the window and both sides of a comparison.
+* Every config finding carries `doc_version`, the SSSD documentation the
+  embedded catalog was generated from.
+* A KB article that declares `min_sssd_version` no longer fires on an older
+  host.
+* New rule `access:ldap-filter-ignored`: `ldap_access_filter` next to an access
+  provider that does not read it.
+* New rule `catalog:option-newer-than-catalog`: an option the catalog does not
+  know on a host newer than the catalog is no longer called a typo.
+* Anonymization redacts the Samba workgroup and the domain in front of a
+  qualified account, and keeps the archive path out of an anonymized report.
+* Timeline: a syslog stamp read just after New Year keeps the year it belongs
+  to, and an ISO stamp with no timezone is parsed instead of dropped.
+* The health score charges each finding once.
+* One defect, one finding: an identical finding is dropped, and the corpus
+  guard reads `known_redundancies`.
+* The determinism guards run on the whole corpus.
+
 ## 2026-12-10 — Audit 3: an ISO timestamp with no zone left the timeline
 
 * **`normalizeTimestamp` listed only ISO forms that carry a zone.** A line
