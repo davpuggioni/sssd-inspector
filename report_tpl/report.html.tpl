@@ -296,6 +296,15 @@
 	{{end}}
 
 	<h2 id="findings">Actionable Problems Found</h2>
+	{{if .Problems}}
+		<ul class="problem-list">
+		{{range .Problems}}
+			<li>{{.}}</li>
+		{{end}}
+		</ul>
+	{{else}}
+		<p class="success" style="font-size: 1.2em;">No major SSSD/Auth issues detected based on the analysis!</p>
+	{{end}}
 	{{if .ConfigFindings}}
 		<h2 class="warn-header">Configuration Findings (with provenance)</h2>
 		{{if .CatalogProvenance}}
@@ -307,15 +316,6 @@
 				<div class="finding-meta">Source: {{.SourcePath}} | Key: {{.SourceKey}} | Line: {{if gt .SourceLine 0}}{{.SourceLine}}{{else}}n/a{{end}}{{if .RuleID}} | Rule: <code>{{.RuleID}}</code>{{end}}{{if .Confidence}} | Confidence: {{.Confidence}}{{end}}{{if .DocRef}} | Doc: {{.DocRef}}{{end}}{{if .Evidence}}<br/>Evidence: <code>{{.Evidence}}</code>{{end}}</div>
 			</div>
 		{{end}}
-	{{end}}
-	{{if .Problems}}
-		<ul class="problem-list">
-		{{range .Problems}}
-			<li>{{.}}</li>
-		{{end}}
-		</ul>
-	{{else}}
-		<p class="success" style="font-size: 1.2em;">No major SSSD/Auth issues detected based on the analysis!</p>
 	{{end}}
 
 	{{if .MACDenialExamples}}

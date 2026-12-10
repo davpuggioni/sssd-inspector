@@ -1,5 +1,15 @@
 # Implementation Summary
 
+## 2026-12-10 — The problems list is back under its own heading
+
+* **The HTML export put the list under the wrong title.** In
+  `report_tpl/report.html.tpl` the "Configuration Findings (with provenance)"
+  block sat between the "Actionable Problems Found" heading and its
+  `ul.problem-list`, so the first heading had no content of its own and the
+  problems appeared to belong to the config findings. The list now follows its
+  heading; the findings block comes after it. Nothing moved between sections and
+  no text changed.
+
 ## 2026-12-10 — The compare mode removes A's extraction when B fails
 
 * **A leaked a temporary directory on every failed comparison.** `runCompare`
