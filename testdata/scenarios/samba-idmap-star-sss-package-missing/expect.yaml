@@ -1,0 +1,12 @@
+id: samba-idmap-star-sss-package-missing
+title: 'idmap config * : backend = sss senza il pacchetto sssd-winbind-idmap'
+notes: 'Difetto iniettato: il backend sss e dichiarato sul dominio jolly "*" e non su un dominio nominato, e rpm.txt non elenca sssd-winbind-idmap. Winbind non puo caricare idmap/sss.so per nessun dominio e ricade sul backend predefinito.'
+findings:
+  - rule_id: assessment:idmap:sss-package-missing
+    severity: error
+    min_count: 1
+graph_node_kinds:
+  - entity=3
+  - finding=1
+graph_edge_shapes:
+  - entity_to_entity:entity->entity=3

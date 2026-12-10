@@ -14,6 +14,10 @@
 * **`samba-idmap-sss-package-missing`**: smb.conf delegates the domain to
   `idmap_sss` while `rpm.txt` does not list `sssd-winbind-idmap`. Fires
   `assessment:idmap:sss-package-missing`.
+* **`samba-idmap-star-sss-package-missing`**: the same missing package behind
+  `idmap config * : backend = sss`, with no domain of its own. The rule resolves
+  the backend from the wildcard block here, a path the named-domain scenario
+  above does not reach; it pins the verdict `unknown` that comes with it.
 * **`samba-smbd-without-winbind`**: an AD member configuration with
   `winbind.service` inactive. Fires `assessment:winbind:smbd-without-winbind`.
 * **Nothing is exempt any more.** The corpus now carries 52 of the 65 ID-shaped

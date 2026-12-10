@@ -1,0 +1,11 @@
+#==[ Configuration File ]===========================#
+# /etc/samba/smb.conf
+[global]
+    workgroup = EXAMPLE
+    realm = EXAMPLE.TEST
+    security = ads
+    server role = member server
+    kerberos method = secrets and keytab
+    idmap config * : backend = sss
+    idmap config * : range = 3000-7999
+#==[ Next File ]=====================================#

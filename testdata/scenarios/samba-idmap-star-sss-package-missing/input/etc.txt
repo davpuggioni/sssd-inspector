@@ -1,0 +1,11 @@
+#==[ Configuration File ]===========================#
+# /etc/nsswitch.conf
+passwd: files sss
+group: files sss
+initgroups: files sss
+services: files sss
+#==[ Next File ]=====================================#
+# /etc/krb5.conf
+[libdefaults]
+    default_realm = EXAMPLE.TEST
+#==[ Next File ]=====================================#
