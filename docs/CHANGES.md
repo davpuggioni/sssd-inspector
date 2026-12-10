@@ -1,5 +1,24 @@
 # Implementation Summary
 
+## 2026-12-10 — An `ldap_access_filter` that SSSD ignores is reported
+
+* **The filter was accepted and then dropped, and the report stayed quiet.**
+  `ldap_access_filter` is read by the LDAP access provider only. On an AD domain
+  the access provider defaults to `ad`, which reads `ad_access_filter`: the
+  filter in `sssd.conf` did nothing, and every user who authenticated was
+  granted access — the opposite of what the filter was written for.
+  `validateDomainStructure` now takes the effective provider (the section's
+  `access_provider`, else its `id_provider`) and raises
+  `access:ldap-filter-ignored` when it is not `ldap`. The message names the
+  provider and the option to use instead; severity is a warning, because SSSD
+  starts and the option is legal.
+* A domain with no `id_provider` and no `access_provider` stays silent: the
+  missing provider is already reported on its own.
+* **Tests**: two unit cases (the AD domain is flagged with its rule, severity,
+  source key and doc reference; an `ldap` domain and an AD domain with
+  `access_provider = ldap` are not), plus the new corpus scenario
+  `ldap-filter-ignored`, which the coverage guard requires.
+
 ## 2026-12-10 — A curated article names the SSSD it applies to, and the matcher honours it
 
 * **`min_sssd_version` was parsed and then dropped.** The curated KB schema puts

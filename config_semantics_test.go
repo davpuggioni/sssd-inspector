@@ -142,3 +142,54 @@ func TestCatalog_ConfidenceTags(t *testing.T) {
 		}
 	}
 }
+
+func domainFindings(t *testing.T, body string) *ReportData {
+	t.Helper()
+	cfg := parseSssdConfig(body)
+	report := &ReportData{}
+	validateDomainStructure(cfg, report)
+	return report
+}
+
+func findingWithRule(r *ReportData, ruleID string) *ConfigFinding {
+	for i := range r.ConfigFindings {
+		if r.ConfigFindings[i].RuleID == ruleID {
+			return &r.ConfigFindings[i]
+		}
+	}
+	return nil
+}
+
+// ldap_access_filter is read by the LDAP access provider only. An AD domain
+// whose access provider is (by default) ad accepts the option and ignores it,
+// so every user who authenticates is granted access — the filter did nothing.
+func TestDomain_LDAPAccessFilterOnADDomainIsIgnored(t *testing.T) {
+	r := domainFindings(t, "[domain/example.test]\nid_provider = ad\nldap_access_filter = memberOf=cn=allow,ou=g,dc=e,dc=t\n")
+
+	f := findingWithRule(r, "access:ldap-filter-ignored")
+	if f == nil {
+		t.Fatalf("an inert ldap_access_filter was not flagged: %+v", r.ConfigFindings)
+	}
+	if f.Severity != SevWarning {
+		t.Errorf("severity = %v, want SevWarning: an ignored filter is not a breaking bug", f.Severity)
+	}
+	if !strings.Contains(f.Message, "'ad'") || !strings.Contains(f.Message, "ad_access_filter") {
+		t.Errorf("the message must name the provider and the option to use instead: %q", f.Message)
+	}
+	if f.SourceKey != "domain/example.test.ldap_access_filter" || f.SourceLine == 0 || f.DocRef == "" {
+		t.Errorf("finding misses its evidence: %+v", f)
+	}
+}
+
+// The filter the LDAP provider reads must stay silent, and so must one on an AD
+// domain that asks for the LDAP access provider explicitly.
+func TestDomain_LDAPAccessFilterIsNotFlaggedWhenItIsRead(t *testing.T) {
+	for _, body := range []string{
+		"[domain/ldap]\nid_provider = ldap\nldap_access_filter = memberOf=cn=allow,ou=g,dc=e,dc=t\n",
+		"[domain/example.test]\nid_provider = ad\naccess_provider = ldap\nldap_access_filter = memberOf=cn=allow,ou=g,dc=e,dc=t\n",
+	} {
+		if r := domainFindings(t, body); findingWithRule(r, "access:ldap-filter-ignored") != nil {
+			t.Errorf("a live ldap_access_filter was flagged:\n%s\n%+v", body, r.ConfigFindings)
+		}
+	}
+}

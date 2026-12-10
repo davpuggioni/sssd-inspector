@@ -177,6 +177,24 @@ func validateDomainStructure(cfg *ParsedConfig, report *ReportData) {
 				addConfigFindingEx(report, SevError, "config", msg, "sssd.conf", name+".id_provider", vals[0].Line, "id_provider = "+vals[0].Value, "domain:invalid-id-provider", ConfidenceHeuristic, "sssd.conf(5)")
 			}
 		}
+		// ldap_access_filter is read by the LDAP access provider only. Next to
+		// an AD domain (whose default access provider is ad) the parser accepts
+		// it and SSSD then ignores it: every user who authenticates is granted
+		// access, which is the opposite of what the filter was written for. The
+		// effective provider is the one the section sets, or the one its id
+		// provider defaults to.
+		if filter, line, ok := firstOption(sec, "ldap_access_filter"); ok && filter != "" {
+			effective := ""
+			if ap, _, hasAP := firstOption(sec, "access_provider"); hasAP {
+				effective = strings.ToLower(ap)
+			} else if idp, _, hasIDP := firstOption(sec, "id_provider"); hasIDP {
+				effective = strings.ToLower(idp)
+			}
+			if effective != "" && effective != "ldap" {
+				msg := fmt.Sprintf("CONFIGURATION WARNING: domain '%s' sets 'ldap_access_filter', but its effective access provider is '%s', which does not read it. The filter is ignored and every user who authenticates is granted access. Use 'ad_access_filter' for an AD domain, or set 'access_provider = ldap' if the filter is intended.", strings.TrimPrefix(name, "domain/"), effective)
+				addConfigFindingEx(report, SevWarning, "access", msg, "sssd.conf", name+".ldap_access_filter", line, "ldap_access_filter = "+filter, "access:ldap-filter-ignored", ConfidenceHeuristic, "sssd-ldap(5)")
+			}
+		}
 		// inherit_from is not allowed in per-domain sections.
 		if v, line, ok := firstOption(sec, "inherit_from"); ok && v != "" {
 			msg := fmt.Sprintf("CONFIGURATION ERROR: 'inherit_from' is not permitted inside a [domain/*] section (domain '%s'). It is only valid under [sssd] to reuse a domain template. Move the setting or remove it.", strings.TrimPrefix(name, "domain/"))

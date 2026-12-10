@@ -1,0 +1,14 @@
+id: ldap-filter-ignored
+title: ldap_access_filter su un dominio AD, dove SSSD non lo legge
+notes: 'Difetto iniettato: dominio AD con ldap_access_filter e nessun access_provider, quindi il filtro e'' ignorato e ogni utente autenticato passa.'
+findings:
+  - rule_id: access:ldap-filter-ignored
+    severity: warning
+    min_count: 1
+graph_node_kinds:
+  - entity=3
+  - finding=1
+  - source=1
+graph_edge_shapes:
+  - entity_to_entity:entity->entity=3
+  - finding_to_source:finding->source=1
