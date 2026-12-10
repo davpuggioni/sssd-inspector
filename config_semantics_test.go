@@ -216,3 +216,25 @@ func TestFindingsCarryTheCatalogDocVersion(t *testing.T) {
 		t.Errorf("doc_version = %q, want %q", f.DocVersion, want)
 	}
 }
+
+// Two passes can reach the same line. The reader pays for every repeat: it
+// inflates the summary counts and makes one mistake look like two.
+func TestAddConfigFindingExEmitsOneCopy(t *testing.T) {
+	report := &ReportData{}
+	add := func(key, rule string) {
+		addConfigFindingEx(report, SevWarning, "access", "message", "sssd.conf", key, 7, "opt = v", rule, ConfidenceHeuristic, "sssd.conf(5)")
+	}
+	add("domain/example.test.opt", "test:dedupe")
+	add("domain/example.test.opt", "test:dedupe")
+	if len(report.ConfigFindings) != 1 || len(report.Warnings) != 1 {
+		t.Fatalf("a repeated finding was kept: %d findings, %d warnings", len(report.ConfigFindings), len(report.Warnings))
+	}
+
+	// A different line, or a different rule on the same line, is a different
+	// defect: both stay.
+	add("domain/example.test.other", "test:dedupe")
+	add("domain/example.test.opt", "test:dedupe-other")
+	if len(report.ConfigFindings) != 3 {
+		t.Fatalf("distinct findings collapsed: %+v", report.ConfigFindings)
+	}
+}

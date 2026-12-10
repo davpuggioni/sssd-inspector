@@ -310,6 +310,22 @@ func catalogDocVersion() string {
 // capped by the central policy in catalogSeverity so a weak knowledge layer
 // can never escalate a finding above SevWarning on its own.
 func addConfigFindingEx(report *ReportData, sev Severity, category, message, sourcePath, sourceKey string, sourceLine int, evidence string, ruleID, confidence, docRef string) {
+	// One defect, one finding. Two passes can reach the same line — a config
+	// check and a correlation rule, or a pass that runs again — and the reader
+	// pays for every repeat: it inflates the counts in the summary and makes a
+	// single mistake look like two. The identity of a finding is its rule, the
+	// place it points at, and what it says; two rules that describe one defect
+	// differently keep both findings, and the corpus guard in
+	// redundancy_guard_test.go lists them as debt.
+	for i := range report.ConfigFindings {
+		existing := &report.ConfigFindings[i]
+		if existing.RuleID == ruleID && existing.SourcePath == sourcePath &&
+			existing.SourceKey == sourceKey && existing.SourceLine == sourceLine &&
+			existing.Message == message {
+			return
+		}
+	}
+
 	sev = catalogSeverity(sev, confidence, ruleID)
 	report.ConfigFindings = append(report.ConfigFindings, ConfigFinding{
 		Severity:   sev,

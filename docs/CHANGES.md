@@ -1,5 +1,24 @@
 # Implementation Summary
 
+## 2026-12-10 — One defect, one finding — and a guard that keeps it that way
+
+* **`known_redundancies` was parsed and never read.** The manifest could list a
+  rule that duplicates another one in the same scenario, and nothing used the
+  list: double reporting could grow without a failing test.
+* `addConfigFindingEx` — the single constructor — now drops a finding that is
+  the same rule, at the same place, with the same message as one already
+  reported. Two passes that reach the same line no longer inflate the counts in
+  the summary or make one mistake look like two.
+* **Tests**: `redundancy_guard_test.go` walks every scenario and fails on both
+  shapes of the problem — the same finding twice, and two rules pointing at one
+  source line — unless the duplicate rule is listed in `known_redundancies`
+  (which the guard now prints, so the tolerated debt stays visible).
+  `TestAddConfigFindingExEmitsOneCopy` covers the dedupe and the two cases that
+  must survive: a different line, and a different rule on the same line.
+* **The guard was checked against a forced duplicate**: with the constructor
+  patched to append each finding twice it failed on every scenario (66 errors);
+  restored, it passes on the corpus.
+
 ## 2026-12-10 — An unknown option on a newer host is not called a typo
 
 * **The catalog is a snapshot of one SSSD release, and the report never said
