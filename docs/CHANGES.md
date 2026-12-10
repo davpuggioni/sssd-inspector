@@ -1,5 +1,24 @@
 # Implementation Summary
 
+## 2026-12-10 — A bad regex in a rules file skips the rule, not the process
+
+* **One typo in `pattern_type: regex` ended the program.** `applyAnalysisRules`
+  compiled the user's patterns through `globalRegexCache.Get`, which calls
+  `regexp.MustCompile`: a pattern like `[unclosed` panicked inside the scan, and
+  the CLI (and the GUI with it) died on a file it is supposed to tolerate.
+  `parseRulesDocument` now compiles every regex rule with the same `(?i)` prefix
+  the matcher uses, and skips the rule with a diagnostic that names the rule,
+  the line and the pattern. `-validate-rules` prints it, the report carries it,
+  and the valid rules of the same file still load.
+* **`RegexCache.Compile` is `Get` without the panic**, and
+  `compileRegexPatterns` is now the only compile path for user patterns: no
+  pattern from a file can reach `MustCompile`. A rule built without the loader
+  is dropped by the matcher instead of taking the process down.
+* **Tests**: `rules_regex_invalid_test.go` pins the loader diagnostic, the
+  hand-built rule that no longer panics, and the valid rule beside a broken one
+  that still fires. Removing the guard makes the second test panic with
+  `regexp: Compile((?i)[)`.
+
 ## 2026-12-10 — Every rule has a scenario of its own
 
 * **The exception map is gone.** `rule_coverage_test.go` still listed four

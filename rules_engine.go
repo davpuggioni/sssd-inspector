@@ -272,6 +272,23 @@ func rulesDocumentCheck(content []byte) (string, error) {
 	return "", nil
 }
 
+// compileRegexPatterns compiles the patterns of a pattern_type: regex rule with
+// the case-insensitive prefix the matcher uses. It is the only compile path for
+// user patterns, so none of them can reach regexp.MustCompile, and the only
+// place that adds the prefix. On failure it returns the offending pattern so the
+// diagnostic can name it.
+func compileRegexPatterns(patterns []string) ([]*regexp.Regexp, string, error) {
+	compiled := make([]*regexp.Regexp, 0, len(patterns))
+	for _, p := range patterns {
+		re, err := globalRegexCache.Compile("(?i)" + p)
+		if err != nil {
+			return nil, p, err
+		}
+		compiled = append(compiled, re)
+	}
+	return compiled, "", nil
+}
+
 // parseRulesDocument parses and validates ONE rules YAML document. It is the
 // single validation path shared by the file loader, the Definitions Studio
 // editor (Validate button) and the CLI -validate-rules gate, so the same
@@ -341,6 +358,21 @@ func parseRulesDocument(content []byte, label string) ([]RuleInfo, []Diagnostic)
 				Severity: SevWarning,
 			})
 			continue
+		}
+		// pattern_type: regex is user input compiled by RE2. A pattern that does
+		// not compile used to reach regexp.MustCompile during the scan and took
+		// the whole process down. Reject the rule here, where the loader
+		// already surfaces diagnostics, so it never reaches the matcher.
+		if strings.EqualFold(strings.TrimSpace(r.PatternType), "regex") {
+			if _, invalid, err := compileRegexPatterns(r.Patterns); err != nil {
+				diags = append(diags, Diagnostic{
+					File:     label,
+					Line:     line,
+					Message:  fmt.Sprintf("rule %q: invalid regular expression %q (%v), skipped", r.Name, invalid, err),
+					Severity: SevWarning,
+				})
+				continue
+			}
 		}
 		if seenNames[r.Name] {
 			diags = append(diags, Diagnostic{
@@ -502,10 +534,15 @@ func applyAnalysisRules(dirPath string, report *ReportData, rules []AnalysisRule
 			hits:     make([]bool, len(rule.Patterns)),
 		}
 		if strings.EqualFold(strings.TrimSpace(rule.PatternType), "regex") {
-			m.regexes = make([]*regexp.Regexp, 0, len(rule.Patterns))
-			for _, p := range rule.Patterns {
-				m.regexes = append(m.regexes, globalRegexCache.Get("(?i)"+p))
+			regexes, _, err := compileRegexPatterns(rule.Patterns)
+			if err != nil {
+				// A rule built without passing through parseRulesDocument has no
+				// diagnostic yet. Dropping the whole matcher keeps the hit
+				// indexes aligned with rule.Patterns and never panics on the
+				// bad pattern.
+				continue
 			}
+			m.regexes = regexes
 		}
 		matchers = append(matchers, m)
 	}

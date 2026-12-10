@@ -54,6 +54,32 @@ func (rc *RegexCache) MustCompile(pattern string) *regexp.Regexp {
 	return rc.Get(pattern)
 }
 
+// Compile is Get without the panic: the caller decides what an invalid pattern
+// means. Every pattern that comes from a user's rules file goes through here,
+// because a typo there must skip the rule, not end the process.
+func (rc *RegexCache) Compile(pattern string) (*regexp.Regexp, error) {
+	rc.mu.RLock()
+	re, ok := rc.patterns[pattern]
+	rc.mu.RUnlock()
+	if ok {
+		return re, nil
+	}
+
+	re, err := regexp.Compile(pattern)
+	if err != nil {
+		return nil, err
+	}
+
+	rc.mu.Lock()
+	defer rc.mu.Unlock()
+	// Another goroutine may have stored it while this one compiled.
+	if cached, ok := rc.patterns[pattern]; ok {
+		return cached, nil
+	}
+	rc.patterns[pattern] = re
+	return re, nil
+}
+
 // Clear removes all cached patterns, freeing memory
 func (rc *RegexCache) Clear() {
 	rc.mu.Lock()
