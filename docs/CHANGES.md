@@ -1,5 +1,19 @@
 # Implementation Summary
 
+## 2026-12-10 — A finding says which documentation judged it
+
+* **`doc_ref` named the man page, never its version.** A report read a year
+  later could not tell an option that does not exist from one that is newer than
+  the catalog the binary was built with. Every finding now carries
+  `doc_version` ("2.14.0 (2026-09-29)"), filled by `addConfigFindingEx` — the
+  single constructor every validator uses — from the embedded catalog. No
+  catalog, no version: an empty field is the truth, a guess is not.
+* The field is `omitempty`, so a report produced by a binary whose catalog could
+  not be read looks exactly as it did before.
+* **Tests**: `TestFindingsCarryTheCatalogDocVersion` compares the field with the
+  catalog's own `version` and `generated` values, so a catalog regeneration
+  needs no test edit.
+
 ## 2026-12-10 — The determinism guard covers the whole corpus
 
 * **Two guards read three scenarios each.** `TestAnalysisProducesTheSameBytesTwice`

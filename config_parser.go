@@ -288,6 +288,22 @@ func firstOption(sec *SssdSection, key string) (string, int, bool) {
 	return strings.TrimSpace(vals[0].Value), vals[0].Line, true
 }
 
+// catalogDocVersion names the documentation the embedded catalog was generated
+// from, in the form the finding carries it. The catalog is decoded once, so this
+// costs a lookup. An unavailable catalog yields an empty version rather than a
+// guess: the finding then says it was judged by no documented version, which is
+// the truth.
+func catalogDocVersion() string {
+	catalog, err := loadEmbeddedCatalog()
+	if err != nil || catalog == nil || catalog.Version == "" {
+		return ""
+	}
+	if catalog.Generated == "" {
+		return catalog.Version
+	}
+	return catalog.Version + " (" + catalog.Generated + ")"
+}
+
 // addConfigFindingEx is the attributed finding constructor every validator
 // should use: ruleID names the check, confidence names the ground-truth layer
 // that decided, and docRef points at the backing documentation. Severity is
@@ -306,6 +322,7 @@ func addConfigFindingEx(report *ReportData, sev Severity, category, message, sou
 		RuleID:     ruleID,
 		Confidence: confidence,
 		DocRef:     docRef,
+		DocVersion: catalogDocVersion(),
 	})
 	switch sev {
 	case SevError, SevCritical:

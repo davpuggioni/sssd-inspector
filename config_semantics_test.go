@@ -193,3 +193,26 @@ func TestDomain_LDAPAccessFilterIsNotFlaggedWhenItIsRead(t *testing.T) {
 		}
 	}
 }
+
+// A finding names the documentation version it was judged by: a report read a
+// year later must be able to tell "this option does not exist" from "this
+// option is newer than the catalog".
+func TestFindingsCarryTheCatalogDocVersion(t *testing.T) {
+	r := domainFindings(t, "[domain/example.test]\nid_provider = ad\nldap_access_filter = memberOf=cn=allow,ou=g,dc=e,dc=t\n")
+	f := findingWithRule(r, "access:ldap-filter-ignored")
+	if f == nil {
+		t.Fatalf("the rule did not fire: %+v", r.ConfigFindings)
+	}
+
+	catalog, err := loadEmbeddedCatalog()
+	if err != nil || catalog == nil || catalog.Version == "" {
+		t.Fatalf("the embedded catalog has no version: %v", err)
+	}
+	want := catalog.Version
+	if catalog.Generated != "" {
+		want += " (" + catalog.Generated + ")"
+	}
+	if f.DocVersion != want {
+		t.Errorf("doc_version = %q, want %q", f.DocVersion, want)
+	}
+}

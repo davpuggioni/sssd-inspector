@@ -35,6 +35,11 @@ type ConfigFinding struct {
 	RuleID     string   `json:"rule_id"`     // stable rule identifier, e.g. "catalog:unknown-option"
 	Confidence string   `json:"confidence"`  // "api" | "man" | "curated" | "heuristic" | "log"
 	DocRef     string   `json:"doc_ref"`     // backing man page, e.g. "sssd-ldap(5)"
+	// DocVersion is the SSSD documentation the embedded catalog was generated
+	// from ("2.14.0 (2026-09-29)"). A report read a year later needs to know
+	// which docs judged it: an option added after this version is not a typo,
+	// and a rule may have changed. Empty when the catalog could not be loaded.
+	DocVersion string `json:"doc_version,omitempty"`
 }
 
 // SSSDLogError holds the human-readable description and samples of the actual log lines
