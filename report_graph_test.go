@@ -268,3 +268,35 @@ func TestHardwareLineDoesNotRepeatUnknown(t *testing.T) {
 		})
 	}
 }
+
+// The reader scrolls for the system's own defects first. Definition problems
+// are a fault of the input the analyst supplied (a broken rule, a skipped KB
+// article), so they follow the findings instead of interrupting the timeline.
+func TestDefinitionProblemsFollowTheFindings(t *testing.T) {
+	report := ReportData{
+		Problems:    []string{"No nameservers configured"},
+		Diagnostics: []Diagnostic{{File: "/tmp/rules.yaml", Line: 4, Message: "rule #1: missing name, skipped"}},
+	}
+	path := filepath.Join(t.TempDir(), "report.html")
+	if err := writeHTMLReportFile(report, path); err != nil {
+		t.Fatalf("writeHTMLReportFile: %v", err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(data)
+
+	findings := strings.Index(html, "Actionable Problems Found")
+	definitions := strings.Index(html, "Definition Problems (Skipped Input)")
+	if findings < 0 || definitions < 0 {
+		t.Fatalf("a section is missing (findings=%d, definitions=%d)", findings, definitions)
+	}
+	if definitions < findings {
+		t.Error("Definition Problems still comes before the findings")
+	}
+	// The contents list keeps the same order, so the links match the page.
+	if toc := strings.Index(html, `href="#definitions"`); toc < 0 || toc < strings.Index(html, `href="#findings"`) {
+		t.Error("the contents list does not follow the new order")
+	}
+}

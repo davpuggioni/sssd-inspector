@@ -112,8 +112,8 @@
 		<ul>
 			<li><a href="#triage">Triage</a></li>
 			{{if $rows}}<li><a href="#incidents">Root-Cause Incidents ({{len $rows}})</a></li>{{end}}
-			{{if .Diagnostics}}<li><a href="#definitions">Definition Problems ({{len .Diagnostics}})</a></li>{{end}}
 			<li><a href="#findings">Findings &amp; Problems</a></li>
+			{{if .Diagnostics}}<li><a href="#definitions">Definition Problems ({{len .Diagnostics}})</a></li>{{end}}
 			{{if .Timeline}}<li><a href="#timeline">Event Timeline ({{timelineTotal .Timeline}} occurrence(s), {{len .Timeline}} shown)</a></li>{{end}}
 			{{if .Timeline}}
 	<h2 id="timeline">Event Timeline</h2>
@@ -284,17 +284,6 @@
 		{{end}}
 	</table>
 
-	{{if .Diagnostics}}
-	<h2 id="definitions">Definition Problems (Skipped Input)</h2>
-	<div class="timeline-note" style="margin-bottom: 0.8em;">The following definition files were loaded with problems and skipped or partially applied. Fix them so the analysis includes your custom checks.</div>
-	{{range .Diagnostics}}
-	<div class="finding warning">
-		<div class="headline">{{.Message}}</div>
-		<div class="finding-meta">Source: {{.File}}{{if .Line}} | Line: {{.Line}}{{end}}</div>
-	</div>
-	{{end}}
-	{{end}}
-
 	<h2 id="findings">Actionable Problems Found</h2>
 	{{if .Problems}}
 		<ul class="problem-list">
@@ -316,6 +305,17 @@
 				<div class="finding-meta">Source: {{.SourcePath}} | Key: {{.SourceKey}} | Line: {{if gt .SourceLine 0}}{{.SourceLine}}{{else}}n/a{{end}}{{if .RuleID}} | Rule: <code>{{.RuleID}}</code>{{end}}{{if .Confidence}} | Confidence: {{.Confidence}}{{end}}{{if .DocRef}} | Doc: {{.DocRef}}{{if .DocVersion}} · SSSD {{.DocVersion}}{{end}}{{else if .DocVersion}} | Doc: SSSD {{.DocVersion}}{{end}}{{if .Evidence}}<br/>Evidence: <code>{{.Evidence}}</code>{{end}}</div>
 			</div>
 		{{end}}
+	{{end}}
+
+		{{if .Diagnostics}}
+	<h2 id="definitions">Definition Problems (Skipped Input)</h2>
+	<div class="timeline-note" style="margin-bottom: 0.8em;">The following definition files were loaded with problems and skipped or partially applied. Fix them so the analysis includes your custom checks.</div>
+	{{range .Diagnostics}}
+	<div class="finding warning">
+		<div class="headline">{{.Message}}</div>
+		<div class="finding-meta">Source: {{.File}}{{if .Line}} | Line: {{.Line}}{{end}}</div>
+	</div>
+	{{end}}
 	{{end}}
 
 	{{if .MACDenialExamples}}

@@ -1,5 +1,16 @@
 # Implementation Summary
 
+## 2026-12-10 — The HTML report lists the system's defects before the definition problems
+
+* **Definition Problems sat between the timeline details and the findings.** A
+  reader scrolled past a block about the analyst's own rules and KB articles
+  before reaching the host's problems. The section now follows the findings and
+  the configuration findings, and the contents list carries the same order, so a
+  link points where the section is.
+* **Tests**: `TestDefinitionProblemsFollowTheFindings` pins both positions in the
+  generated HTML (section and contents link), and the existing export tests still
+  pass.
+
 ## 2026-12-10 — The window shows the documentation version of a finding
 
 * **The React provenance line of a configuration finding did not name its
