@@ -29,6 +29,7 @@ import (
 	"strings"
 
 	"sssd-inspector/config"
+	"sssd-inspector/constants"
 
 	"gopkg.in/yaml.v3"
 )
@@ -497,7 +498,7 @@ type ruleMatcher struct {
 }
 
 // defaultRuleFiles is the target set of a rule that declares no "files".
-var defaultRuleFiles = []string{"sssd.conf", "sssd.txt", "messages", "messages.txt"}
+var defaultRuleFiles = append([]string{"sssd.conf"}, constants.SupportconfigLogFiles()...)
 
 // applyAnalysisRules evaluates the data-driven rules against the target
 // supportconfig directory and appends findings to the report.

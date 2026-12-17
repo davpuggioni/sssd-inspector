@@ -153,6 +153,7 @@ const (
 	SARTXT              = "sar.txt"
 	MessagesFile        = "messages"
 	MessagesTXT         = "messages.txt"
+	WarnTXT             = "warn.txt"
 	BootTXT             = "boot.txt"
 )
 
@@ -161,8 +162,12 @@ const (
 // truth for that list: the single-pass scanner, the legacy analyzers and the
 // KB matcher must all agree on it, otherwise a rename in one place silently
 // disables detection in the others.
+// warn.txt is /var/log/warn, which rsyslog writes next to /var/log/messages on
+// SLES: it keeps the warning-level lines, and a login failure that logs one
+// (clock skew, preauthentication, gssproxy rejecting a ticket) is often there
+// and nowhere else.
 func SupportconfigLogFiles() []string {
-	return []string{SSSDTXT, MessagesFile, MessagesTXT}
+	return []string{SSSDTXT, MessagesFile, MessagesTXT, WarnTXT}
 }
 
 // RawSSDLLogSuffix is the extension of raw SSSD log files as found in
@@ -328,7 +333,7 @@ func RelevantFiles() []string {
 		Y2LogTXT, SSSDTXT, RPMTXT, ETCTXT,
 		NetworkTXT, NTPTXT, PAMTXT, SambaTXT, FSDiskIO_TXT,
 		StorageTXT, SecurityAppArmorTXT, SecuritySELinuxTXT,
-		MemoryTXT, SARTXT, MessagesFile, MessagesTXT, BootTXT,
+		MemoryTXT, SARTXT, MessagesFile, MessagesTXT, WarnTXT, BootTXT,
 	}
 }
 

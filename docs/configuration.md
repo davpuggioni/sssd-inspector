@@ -63,6 +63,7 @@ files:
     - "sar.txt"
     - "messages"
     - "messages.txt"
+    - "warn.txt"
     - "boot.txt"
 
 # GUI settings

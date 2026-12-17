@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"sssd-inspector/constants"
 )
 
 // Global regex for parsing systemd exit codes
@@ -178,9 +180,10 @@ func isSssdRunningLine(line string) bool {
 // Used as a fallback when systemd.txt is missing or doesn't contain a
 // sssd.service entry at all.
 func isSssdRunningInLogs(dirPath string) bool {
-	return anyFileContains(dirPath, []string{"sssd.txt", "messages", "messages.txt"}, "Back end is online") ||
-		anyFileContains(dirPath, []string{"sssd.txt", "messages", "messages.txt"}, "SSSD is running") ||
-		anyFileContains(dirPath, []string{"sssd.txt", "messages", "messages.txt"}, "sssd_be[")
+	files := constants.SupportconfigLogFiles()
+	return anyFileContains(dirPath, files, "Back end is online") ||
+		anyFileContains(dirPath, files, "SSSD is running") ||
+		anyFileContains(dirPath, files, "sssd_be[")
 }
 
 func analyzeDiskSpace(dirPath string, report *ReportData) {

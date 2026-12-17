@@ -7,6 +7,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
@@ -367,129 +368,143 @@ func performSinglePassScanOnFiles(dirPath string, logFiles []string, macType str
 
 	// (Capacity is managed by the timeline aggregator itself.)
 
-	// STEP 3: SINGLE PASS through the log files selected by the caller
-	scanFilesWithContext(ctx, dirPath, logFiles, func(line string) {
-		lineTrimmed := strings.TrimSpace(line)
-		if lineTrimmed == "" {
-			return
+	// STEP 3: SINGLE PASS through the log files selected by the caller. The
+	// files are read one by one so the timeline aggregator knows which file a
+	// line came from: a repeated line inside one file is a second event, the
+	// same line copied into another file of the bundle is not.
+	for _, logFile := range logFiles {
+		// A cancelled scan stops reading files but keeps what it already found.
+		if ctx.Err() != nil {
+			fmt.Printf("Warning: scan of %s cancelled: %v\n", logFile, ctx.Err())
+			break
 		}
-
-		// Quick pre-filter: skip lines that don't contain SSSD-related keywords.
-		// This avoids running the expensive pattern matching on ~90% of syslog
-		// lines that are unrelated (kernel messages, sshd, cron, etc.).
-		// The pre-filter itself is an Aho-Corasick automaton, so it costs one
-		// O(n) pass per line regardless of the number of keywords.
-		lowered := strings.ToLower(lineTrimmed)
-		hitCount := 0
-		prefilterAC.Match(lowered, func(idx int) {
-			if !prefilterHits[idx] {
-				prefilterHits[idx] = true
-				hitCount++
+		scanErr := scanFileWithContext(ctx, filepath.Join(dirPath, logFile), func(line string) {
+			lineTrimmed := strings.TrimSpace(line)
+			if lineTrimmed == "" {
+				return
 			}
-		})
-		matched := hitCount > 0
-		if matched {
-			// Reset the per-line hit flags for the next line.
-			for idx := range prefilterHits {
-				prefilterHits[idx] = false
-			}
-		}
-		if !matched {
-			return
-		}
 
-		// Drop lines from unrelated daemons that share SSSD vocabulary.
-		// exclusionPatterns is the explicit, extensible suppression list; it
-		// previously guarded only the legacy scanAndCollectErrors, so the
-		// single-pass engine kept a hard-coded "winbindd" test and never
-		// suppressed nscd noise. One mechanism for both now.
-		if isExcluded(lowered) {
-			return
-		}
-
-		// handlePattern centralizes the per-match processing so it can be
-		// invoked both by the Aho-Corasick automaton (literals) and by the
-		// RE2 fallback (regex-routed patterns).
-		handlePattern := func(info patternInfo) {
-			switch info.category {
-			case mcError:
-				// Collect error examples (max 3 per description)
-				examples := errorExamples[info.description]
-				if len(examples) < 3 {
-					isDupe := false
-					for _, ex := range examples {
-						if ex == lineTrimmed {
-							isDupe = true
-							break
-						}
-					}
-					if !isDupe {
-						errorExamples[info.description] = append(examples, lineTrimmed)
-					}
+			// Quick pre-filter: skip lines that don't contain SSSD-related keywords.
+			// This avoids running the expensive pattern matching on ~90% of syslog
+			// lines that are unrelated (kernel messages, sshd, cron, etc.).
+			// The pre-filter itself is an Aho-Corasick automaton, so it costs one
+			// O(n) pass per line regardless of the number of keywords.
+			lowered := strings.ToLower(lineTrimmed)
+			hitCount := 0
+			prefilterAC.Match(lowered, func(idx int) {
+				if !prefilterHits[idx] {
+					prefilterHits[idx] = true
+					hitCount++
 				}
-				// Build timeline event (aggregated: repeats bump a counter).
-				ts := extractTimestamp(lineTrimmed, timeRegex)
-				tlAgg.add(ts, info.description, lineTrimmed)
+			})
+			matched := hitCount > 0
+			if matched {
+				// Reset the per-line hit flags for the next line.
+				for idx := range prefilterHits {
+					prefilterHits[idx] = false
+				}
+			}
+			if !matched {
+				return
+			}
 
-			case mcKeytabPrincipal:
-				result.KeytabFound = true
+			// Drop lines from unrelated daemons that share SSSD vocabulary.
+			// exclusionPatterns is the explicit, extensible suppression list; it
+			// previously guarded only the legacy scanAndCollectErrors, so the
+			// single-pass engine kept a hard-coded "winbindd" test and never
+			// suppressed nscd noise. One mechanism for both now.
+			if isExcluded(lowered) {
+				return
+			}
 
-			case mcKeytabNotFound:
-				result.KeytabNotFound = true
-
-			case mcNoPrincipal:
-				result.NoKeytabPrincipal = true
-
-			case mcWatchdog:
-				result.WatchdogFound = true
-
-			case mcCryptoBug:
-				result.CryptoBugFound = true
-
-			case mcAccountExpired:
-				result.AccountExpired = true
-
-			case mcKB:
-				if info.kbArticle != nil {
-					// Only take first 3 lines of evidence per article
-					evidence := result.KBEvidence[info.kbArticle.TIDID]
-					if len(evidence) < 3 {
-						cleanLine := strings.TrimSpace(lineTrimmed)
+			// handlePattern centralizes the per-match processing so it can be
+			// invoked both by the Aho-Corasick automaton (literals) and by the
+			// RE2 fallback (regex-routed patterns).
+			handlePattern := func(info patternInfo) {
+				switch info.category {
+				case mcError:
+					// Collect error examples (max 3 per description)
+					examples := errorExamples[info.description]
+					if len(examples) < 3 {
 						isDupe := false
-						for _, ev := range evidence {
-							if ev == cleanLine {
+						for _, ex := range examples {
+							if ex == lineTrimmed {
 								isDupe = true
 								break
 							}
 						}
 						if !isDupe {
-							result.KBEvidence[info.kbArticle.TIDID] = append(evidence, cleanLine)
+							errorExamples[info.description] = append(examples, lineTrimmed)
+						}
+					}
+					// Build timeline event (aggregated: repeats bump a counter).
+					ts := extractTimestamp(lineTrimmed, timeRegex)
+					tlAgg.add(logFile, ts, info.description, lineTrimmed)
+
+				case mcKeytabPrincipal:
+					result.KeytabFound = true
+
+				case mcKeytabNotFound:
+					result.KeytabNotFound = true
+
+				case mcNoPrincipal:
+					result.NoKeytabPrincipal = true
+
+				case mcWatchdog:
+					result.WatchdogFound = true
+
+				case mcCryptoBug:
+					result.CryptoBugFound = true
+
+				case mcAccountExpired:
+					result.AccountExpired = true
+
+				case mcKB:
+					if info.kbArticle != nil {
+						// Only take first 3 lines of evidence per article
+						evidence := result.KBEvidence[info.kbArticle.TIDID]
+						if len(evidence) < 3 {
+							cleanLine := strings.TrimSpace(lineTrimmed)
+							isDupe := false
+							for _, ev := range evidence {
+								if ev == cleanLine {
+									isDupe = true
+									break
+								}
+							}
+							if !isDupe {
+								result.KBEvidence[info.kbArticle.TIDID] = append(evidence, cleanLine)
+							}
 						}
 					}
 				}
 			}
-		}
 
-		// Single O(n) pass: match ALL literal patterns via the
-		// Aho-Corasick automaton (case-insensitive, overlapping matches
-		// included). `lowered` is already lowercased above, matching the
-		// automaton's folded patterns. Every registered role of a matched
-		// literal runs, so a literal registered twice (error + quick flag)
-		// sets both the description and the boolean flag.
-		// Bound-selective: short literals fire only at word boundaries.
-		acMatcher.MatchBoundSelective(lowered, needBound, func(idx int) {
-			for _, info := range infosByCanonical[idx] {
-				handlePattern(info)
+			// Single O(n) pass: match ALL literal patterns via the
+			// Aho-Corasick automaton (case-insensitive, overlapping matches
+			// included). `lowered` is already lowercased above, matching the
+			// automaton's folded patterns. Every registered role of a matched
+			// literal runs, so a literal registered twice (error + quick flag)
+			// sets both the description and the boolean flag.
+			// Bound-selective: short literals fire only at word boundaries.
+			acMatcher.MatchBoundSelective(lowered, needBound, func(idx int) {
+				for _, info := range infosByCanonical[idx] {
+					handlePattern(info)
+				}
+			})
+
+			// Regex-routed patterns: evaluated only on pre-filtered lines.
+			for _, rm := range regexMatchers {
+				if rm.re.MatchString(lineTrimmed) {
+					handlePattern(rm.info)
+				}
 			}
+
 		})
-
-		// Regex-routed patterns: evaluated only on pre-filtered lines.
-		for _, rm := range regexMatchers {
-			if rm.re.MatchString(lineTrimmed) {
-				handlePattern(rm.info)
-			}
+		if scanErr != nil {
+			fmt.Printf("Warning: failed to scan file %s: %v\n", logFile, scanErr)
 		}
-	})
+	}
 
 	// STEP 4: Build SSSDLogErrors from collected examples
 	for _, desc := range sortedErrorDescriptions(errorExamples) {

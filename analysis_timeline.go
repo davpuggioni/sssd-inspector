@@ -22,14 +22,19 @@ const (
 	// maxTimelineSamples caps how many raw-log samples a single aggregated
 	// row keeps for drill-down. The total occurrence count is unbounded.
 	maxTimelineSamples = 3
+	// maxTimelineOrigins bounds the copy filter below. Past it the filter stops
+	// remembering lines, so a retry loop that matches a pattern millions of
+	// times cannot grow it without limit.
+	maxTimelineOrigins = 20000
 )
 
 // timelineAggregator incrementally aggregates scan matches into bounded
 // timeline rows, keyed by (timestamp, message).
 type timelineAggregator struct {
 	events  []TimelineEvent
-	index   map[string]int // aggregation key -> position in events
-	dropped int            // distinct events dropped past maxTimelineEvents
+	index   map[string]int    // aggregation key -> position in events
+	origin  map[string]string // (timestamp, raw line) -> file that first reported it
+	dropped int               // distinct events dropped past maxTimelineEvents
 }
 
 // timelineAggKey groups repeats of the same diagnostic event at the same
@@ -44,13 +49,29 @@ func newTimelineAggregator() *timelineAggregator {
 	return &timelineAggregator{
 		events: make([]TimelineEvent, 0, 1000),
 		index:  make(map[string]int),
+		origin: make(map[string]string),
 	}
 }
 
 // add records one match. Identical (timestamp, message) repeats bump the
 // Occurrences counter of the existing row (keeping the first sample) and at
 // most maxTimelineSamples distinct raw-log samples are retained.
-func (a *timelineAggregator) add(ts, msg, raw string) {
+//
+// file is the log file the line came from. A byte-identical line that another
+// file of the same bundle already reported is a copy, not a second event:
+// rsyslog writes a warning line to /var/log/messages and to /var/log/warn, and
+// supportconfig stores both. Repeats inside one file still count, because a
+// retry loop writes the same line again and that is a real second event.
+func (a *timelineAggregator) add(file, ts, msg, raw string) {
+	lineKey := timelineAggKey(ts, raw)
+	if first, seen := a.origin[lineKey]; seen {
+		if first != file {
+			return
+		}
+	} else if len(a.origin) < maxTimelineOrigins {
+		a.origin[lineKey] = file
+	}
+
 	key := timelineAggKey(ts, msg)
 	if pos, ok := a.index[key]; ok {
 		ev := &a.events[pos]

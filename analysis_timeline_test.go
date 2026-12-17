@@ -12,7 +12,7 @@ import (
 func TestTimelineAggregator_CollapsesRepeats(t *testing.T) {
 	agg := newTimelineAggregator()
 	for i := 0; i < 10000; i++ {
-		agg.add("2024-01-01 00:00:01", "Backend Offline: marked OFFLINE.", "sssd: Going offline!")
+		agg.add("messages.txt", "2024-01-01 00:00:01", "Backend Offline: marked OFFLINE.", "sssd: Going offline!")
 	}
 	if len(agg.events) != 1 {
 		t.Fatalf("expected 1 aggregated row, got %d", len(agg.events))
@@ -26,11 +26,11 @@ func TestTimelineAggregator_CollapsesRepeats(t *testing.T) {
 // (timestamp, message) pairs stay separate and per-row samples are capped.
 func TestTimelineAggregator_DistinctRowsAndSamples(t *testing.T) {
 	agg := newTimelineAggregator()
-	agg.add("2024-01-01 00:00:01", "Event A", "raw-a1")
-	agg.add("2024-01-01 00:00:01", "Event A", "raw-a2")
-	agg.add("2024-01-01 00:00:01", "Event A", "raw-a3")
-	agg.add("2024-01-01 00:00:01", "Event A", "raw-a4") // 4th distinct sample dropped
-	agg.add("2024-01-01 00:00:02", "Event A", "raw-a1") // different ts -> separate row
+	agg.add("messages.txt", "2024-01-01 00:00:01", "Event A", "raw-a1")
+	agg.add("messages.txt", "2024-01-01 00:00:01", "Event A", "raw-a2")
+	agg.add("messages.txt", "2024-01-01 00:00:01", "Event A", "raw-a3")
+	agg.add("messages.txt", "2024-01-01 00:00:01", "Event A", "raw-a4") // 4th distinct sample dropped
+	agg.add("messages.txt", "2024-01-01 00:00:02", "Event A", "raw-a1") // different ts -> separate row
 	if len(agg.events) != 2 {
 		t.Fatalf("expected 2 rows, got %d", len(agg.events))
 	}
@@ -47,7 +47,7 @@ func TestTimelineAggregator_DistinctRowsAndSamples(t *testing.T) {
 func TestTimelineAggregator_CapDropsDistinct(t *testing.T) {
 	agg := newTimelineAggregator()
 	for i := 0; i < maxTimelineEvents+10; i++ {
-		agg.add("2024-01-01 00:00:01", strings.Repeat("E", 8)+string(rune('a'+i%26))+string(rune('0'+i/26%10))+string(rune('A'+i/260%26)), "raw")
+		agg.add("messages.txt", "2024-01-01 00:00:01", strings.Repeat("E", 8)+string(rune('a'+i%26))+string(rune('0'+i/26%10))+string(rune('A'+i/260%26)), "raw")
 	}
 	if len(agg.events) > maxTimelineEvents {
 		t.Errorf("rows = %d, want <= %d", len(agg.events), maxTimelineEvents)
