@@ -514,6 +514,24 @@ export namespace main {
 	        this.examples = source["examples"];
 	    }
 	}
+	export class RemediationStep {
+	    title: string;
+	    command: string;
+	    risk: string;
+	    expected?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new RemediationStep(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.title = source["title"];
+	        this.command = source["command"];
+	        this.risk = source["risk"];
+	        this.expected = source["expected"];
+	    }
+	}
 	export class ConfigFinding {
 	    severity: number;
 	    category: string;
@@ -523,9 +541,12 @@ export namespace main {
 	    source_line: number;
 	    evidence: string;
 	    rule_id: string;
+	    finding_id: string;
 	    confidence: string;
 	    doc_ref: string;
 	    doc_version?: string;
+	    next_steps?: RemediationStep[];
+	    priority: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new ConfigFinding(source);
@@ -541,9 +562,12 @@ export namespace main {
 	        this.source_line = source["source_line"];
 	        this.evidence = source["evidence"];
 	        this.rule_id = source["rule_id"];
+	        this.finding_id = source["finding_id"];
 	        this.confidence = source["confidence"];
 	        this.doc_ref = source["doc_ref"];
 	        this.doc_version = source["doc_version"];
+	        this.next_steps = source["next_steps"];
+	        this.priority = source["priority"];
 	    }
 	}
 	export class ExecutiveSummary {
@@ -556,6 +580,8 @@ export namespace main {
 	    top_category: string;
 	    top_category_hits: number;
 	    headline: string;
+	    top_priority?: string;
+	    top_priority_score?: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new ExecutiveSummary(source);
@@ -572,6 +598,8 @@ export namespace main {
 	        this.top_category = source["top_category"];
 	        this.top_category_hits = source["top_category_hits"];
 	        this.headline = source["headline"];
+	        this.top_priority = source["top_priority"];
+	        this.top_priority_score = source["top_priority_score"];
 	    }
 	}
 	export class ReportData {

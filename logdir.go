@@ -414,7 +414,9 @@ func analyzeLogsOnly(ctx context.Context, dirPath string, logFiles []string, ano
 	report.Problems = deduplicateProblems(report.Problems)
 	report.Warnings = deduplicateProblems(report.Warnings)
 
+	attachNextSteps(&report)
 	computeExecutiveSummary(&report)
+	computeTriagePriorities(&report)
 
 	if ctx.Err() != nil {
 		return report

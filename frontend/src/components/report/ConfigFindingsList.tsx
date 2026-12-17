@@ -35,9 +35,24 @@ export function ConfigFindingsList({ findings }: ConfigFindingsListProps) {
             <div className="headline">{finding.message}</div>
             <div className="finding-meta">
               Source: {finding.source_path} | Key: {finding.source_key} | Line: {line}
+              {finding.priority ? <> | Priority: {finding.priority}</> : null}
+              {finding.finding_id ? <span className="finding-id"> | ID: <code>{finding.finding_id}</code></span> : null}
               {doc ? <> | Doc: {doc}</> : null}
               {finding.evidence ? (<><br />Evidence: {finding.evidence}</>) : null}
             </div>
+            {finding.next_steps?.length ? (
+              <div className="finding-actions">
+                <div className="finding-actions-title">Next steps</div>
+                <ol>
+                  {finding.next_steps.map((step, stepIndex) => (
+                    <li key={`${index}-${stepIndex}-${step.command}`}>
+                      {step.title}: <code>{step.command}</code> ({step.risk})
+                      {step.expected ? <div className="ad-meta">Expected: {step.expected}</div> : null}
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            ) : null}
           </div>
         );
       })}

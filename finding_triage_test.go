@@ -1,0 +1,248 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// TestFindingCodeIsStable: the code ignores the line number, the severity and
+// whitespace, so a moved or reworded line keeps the ticket item, while two
+// files with the same sentence get two codes.
+func TestFindingCodeIsStable(t *testing.T) {
+	base := ConfigFinding{
+		Severity:   SevError,
+		Category:   "access",
+		Message:    "ldap_access_filter is ignored by the ad provider",
+		SourcePath: "sssd.conf",
+		SourceKey:  "domain/example.test.ldap_access_filter",
+		SourceLine: 12,
+		RuleID:     "access:ldap-filter-ignored",
+	}
+	code := findingCode(base)
+
+	moved := base
+	moved.SourceLine = 99
+	moved.Severity = SevWarning
+	moved.Message = "ldap_access_filter  is\nignored by the ad provider"
+	if got := findingCode(moved); got != code {
+		t.Errorf("code changed after line, severity or whitespace: %s -> %s", code, got)
+	}
+
+	otherFile := base
+	otherFile.SourcePath = "sssd.conf.bak"
+	if got := findingCode(otherFile); got == code {
+		t.Errorf("two files with the same message share the code %s", code)
+	}
+}
+
+func TestAssignFindingIDsFillsEveryFinding(t *testing.T) {
+	r := &ReportData{ConfigFindings: []ConfigFinding{
+		{Category: "dns", Message: "first", SourcePath: "sssd.conf", SourceKey: "a"},
+		{Category: "dns", Message: "second", SourcePath: "sssd.conf", SourceKey: "b"},
+	}}
+	assignFindingIDs(r)
+	for i, f := range r.ConfigFindings {
+		if len(f.FindingID) != findingCodeBytes*2 {
+			t.Errorf("finding %d: ID = %q, want %d hex characters", i, f.FindingID, findingCodeBytes*2)
+		}
+	}
+	if r.ConfigFindings[0].FindingID == r.ConfigFindings[1].FindingID {
+		t.Error("two distinct findings share one ID")
+	}
+}
+
+// TestPriorityRanksFindings: severity dominates; confidence, blast radius and
+// evidence order findings inside a severity bucket.
+func TestPriorityRanksFindings(t *testing.T) {
+	api := ConfigFinding{Severity: SevError, Category: "access", Confidence: "api", SourceLine: 1, Evidence: "x", DocRef: "sssd-ad(5)", NextSteps: genericNextSteps}
+	heur := ConfigFinding{Severity: SevError, Category: "dns", Confidence: "heuristic"}
+	warn := ConfigFinding{Severity: SevWarning, Category: "access", Confidence: "api", Evidence: "x"}
+	if priorityScore(api) <= priorityScore(heur) {
+		t.Errorf("api access finding (%d) does not outrank heuristic dns (%d)", priorityScore(api), priorityScore(heur))
+	}
+	if priorityScore(heur) <= priorityScore(warn) {
+		t.Errorf("error (%d) does not outrank warning (%d)", priorityScore(heur), priorityScore(warn))
+	}
+
+	r := &ReportData{ConfigFindings: []ConfigFinding{warn, heur, api}}
+	computeTriagePriorities(r)
+	if r.ConfigFindings[2].Priority == 0 || r.ConfigFindings[2].Priority >= 100 {
+		t.Errorf("priority = %d, want 1..99", r.ConfigFindings[2].Priority)
+	}
+	canonicalizeReport(r)
+	if r.ConfigFindings[0].Message != api.Message {
+		t.Errorf("first finding = %q, want the highest-ranked error", r.ConfigFindings[0].Message)
+	}
+	recordTopPriority(r)
+	if r.Summary.TopPriority != r.ConfigFindings[0].Message || r.Summary.TopPriorityScore != r.ConfigFindings[0].Priority {
+		t.Errorf("top priority = %q (%d), want the first finding %q (%d)",
+			r.Summary.TopPriority, r.Summary.TopPriorityScore, r.ConfigFindings[0].Message, r.ConfigFindings[0].Priority)
+	}
+}
+
+func TestAttachNextStepsUsesRuleCatalogAndFallback(t *testing.T) {
+	r := &ReportData{ConfigFindings: []ConfigFinding{
+		{RuleID: "log:sssd-conf-permissions", Message: "permissions"},
+		{RuleID: "correlate:not-in-catalog", Message: "other"},
+	}}
+	attachNextSteps(r)
+	steps := r.ConfigFindings[0].NextSteps
+	if len(steps) == 0 || !strings.Contains(steps[0].Command, "sssd.conf") {
+		t.Errorf("known rule did not get its specific step: %+v", steps)
+	}
+	if steps[0].Expected == "" {
+		t.Error("known rule step carries no expected output")
+	}
+	fallback := r.ConfigFindings[1].NextSteps
+	if len(fallback) != len(genericNextSteps) || fallback[0].Expected == "" {
+		t.Errorf("unknown rule did not get the generic steps: %+v", fallback)
+	}
+}
+
+// Every step must tell the reader what a healthy result looks like, and a
+// catalog command must be runnable as written (no placeholder is substituted).
+func TestEveryRemediationStepIsCompleteAndRunnable(t *testing.T) {
+	check := func(owner string, steps []RemediationStep) {
+		if len(steps) == 0 {
+			t.Errorf("%s has no steps", owner)
+		}
+		for i, step := range steps {
+			if step.Title == "" || step.Command == "" || step.Risk == "" || step.Expected == "" {
+				t.Errorf("%s step %d is incomplete: %+v", owner, i, step)
+			}
+			if strings.Contains(step.Command, "<") {
+				t.Errorf("%s step %d has a placeholder the tool cannot substitute: %s", owner, i, step.Command)
+			}
+		}
+	}
+	for ruleID, steps := range remediationCatalog {
+		check(ruleID, steps)
+	}
+	check("generic", genericNextSteps)
+}
+
+// TestReportPrintsFindingCodePriorityAndNextSteps pins the TXT, HTML and JSON
+// exports together, so no format drops what the ticket needs.
+func TestReportPrintsFindingIDPriorityAndNextSteps(t *testing.T) {
+	r := ReportData{
+		Timestamp: "2026-01-01 00:00:00",
+		Summary: ExecutiveSummary{
+			HealthScore:      55,
+			CriticalCount:    1,
+			TopPriority:      "SSSD cannot read /etc/sssd/sssd.conf",
+			TopPriorityScore: 84,
+		},
+		ConfigFindings: []ConfigFinding{{
+			Severity:   SevCritical,
+			Category:   "sssd",
+			Message:    "SSSD cannot read /etc/sssd/sssd.conf",
+			SourcePath: "logs",
+			SourceKey:  "sssd.conf-permissions",
+			Evidence:   "Can't read config",
+			RuleID:     "log:sssd-conf-permissions",
+			Confidence: ConfidenceLog,
+			FindingID:  "0123456789abcdef",
+			Priority:   84,
+			NextSteps: []RemediationStep{{
+				Title:    "Show the owner, group and mode of sssd.conf",
+				Command:  "stat -c '%U:%G %a %n' /etc/sssd/sssd.conf",
+				Risk:     "read-only",
+				Expected: "root:root with 600, or root:sssd with 640",
+			}},
+		}},
+	}
+
+	text := buildTextReport(r)
+	for _, want := range []string{
+		"CONFIGURATION FINDINGS",
+		"Priority: 84",
+		"ID: 0123456789abcdef",
+		"stat -c '%U:%G %a %n' /etc/sssd/sssd.conf",
+		"expected: root:root with 600, or root:sssd with 640",
+		"Top Priority:        SSSD cannot read /etc/sssd/sssd.conf (priority 84)",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("TXT report is missing %q", want)
+		}
+	}
+
+	htmlPath := filepath.Join(t.TempDir(), "report.html")
+	if err := writeHTMLReportFile(r, htmlPath); err != nil {
+		t.Fatalf("writeHTMLReportFile: %v", err)
+	}
+	htmlBytes, err := os.ReadFile(htmlPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(htmlBytes)
+	for _, want := range []string{
+		"Priority: 84",
+		"ID: <code>0123456789abcdef</code>",
+		"Next steps",
+		"Expected: root:root with 600, or root:sssd with 640",
+		"Top Priority:</strong> SSSD cannot read /etc/sssd/sssd.conf (priority 84)",
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("HTML report is missing %q", want)
+		}
+	}
+
+	data, err := buildJSONReport(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded struct {
+		Summary struct {
+			TopPriority      string `json:"top_priority"`
+			TopPriorityScore int    `json:"top_priority_score"`
+		} `json:"summary"`
+		ConfigFindings []struct {
+			FindingID string            `json:"finding_id"`
+			Priority  int               `json:"priority"`
+			NextSteps []RemediationStep `json:"next_steps"`
+		} `json:"config_findings"`
+	}
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if len(decoded.ConfigFindings) != 1 || decoded.ConfigFindings[0].FindingID != "0123456789abcdef" ||
+		decoded.ConfigFindings[0].Priority != 84 || len(decoded.ConfigFindings[0].NextSteps) != 1 ||
+		decoded.ConfigFindings[0].NextSteps[0].Expected == "" {
+		t.Errorf("JSON finding lost id, priority or next steps: %+v", decoded.ConfigFindings)
+	}
+	if decoded.Summary.TopPriority == "" || decoded.Summary.TopPriorityScore != 84 {
+		t.Errorf("JSON summary lost top priority: %+v", decoded.Summary)
+	}
+}
+
+// TestAnalysisAssignsIDsPrioritiesAndNextSteps runs the whole pipeline on a
+// real bundle and checks the fields reach the report.
+func TestAnalysisAssignsIDsPrioritiesAndNextSteps(t *testing.T) {
+	input := filepath.Join(scenariosRoot, "fatal-log-lines", "input")
+	if _, err := os.Stat(input); err != nil {
+		t.Fatalf("scenario input missing: %v", err)
+	}
+	globalFileCache.Clear()
+	report := analyzeData(context.Background(), input, false, nil)
+	if len(report.ConfigFindings) == 0 {
+		t.Fatal("the fatal-log scenario produced no finding")
+	}
+	for _, f := range report.ConfigFindings {
+		if f.FindingID == "" {
+			t.Errorf("%s has no finding_id", f.RuleID)
+		}
+		if f.Priority == 0 {
+			t.Errorf("%s has no priority", f.RuleID)
+		}
+		if len(f.NextSteps) == 0 || f.NextSteps[0].Expected == "" {
+			t.Errorf("%s has no next step with expected output: %+v", f.RuleID, f.NextSteps)
+		}
+	}
+	if report.Summary.TopPriority == "" || report.Summary.TopPriorityScore == 0 {
+		t.Errorf("summary has no top priority: %+v", report.Summary)
+	}
+}

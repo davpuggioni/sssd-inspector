@@ -27,6 +27,11 @@ export function ExecSummary({ summary }: ExecSummaryProps) {
           <span className="exec-count count-warning">Warnings: {summary.warning_count ?? 0}</span>
           <span className="exec-count count-info">Log Patterns: {summary.log_error_count ?? 0}</span>
         </div>
+        {summary.top_priority ? (
+          <div className="exec-top-priority">
+            <strong>Top Priority:</strong> {summary.top_priority} (priority {summary.top_priority_score ?? 0})
+          </div>
+        ) : null}
       </div>
     </div>
   );

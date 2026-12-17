@@ -33,13 +33,35 @@ type ConfigFinding struct {
 	SourceLine int      `json:"source_line"` // 1-based line number in SourcePath (0 = unknown)
 	Evidence   string   `json:"evidence"`    // the offending config line text (PII-scrubbable)
 	RuleID     string   `json:"rule_id"`     // stable rule identifier, e.g. "catalog:unknown-option"
-	Confidence string   `json:"confidence"`  // "api" | "man" | "curated" | "heuristic" | "log"
-	DocRef     string   `json:"doc_ref"`     // backing man page, e.g. "sssd-ldap(5)"
+	// FindingID is the stable code of this one finding (see finding_id.go): a
+	// ticket deduplicates two runs with it.
+	FindingID  string `json:"finding_id"`
+	Confidence string `json:"confidence"` // "api" | "man" | "curated" | "heuristic" | "log"
+	DocRef     string `json:"doc_ref"`    // backing man page, e.g. "sssd-ldap(5)"
 	// DocVersion is the SSSD documentation the embedded catalog was generated
 	// from ("2.14.0 (2026-09-29)"). A report read a year later needs to know
 	// which docs judged it: an option added after this version is not a typo,
 	// and a rule may have changed. Empty when the catalog could not be loaded.
 	DocVersion string `json:"doc_version,omitempty"`
+
+	// NextSteps are the commands a reviewer can run to confirm or fix the
+	// finding, ordered from read-only to mutating. They are suggestions, never
+	// executed by the application.
+	NextSteps []RemediationStep `json:"next_steps,omitempty"`
+
+	// Priority ranks findings inside their severity bucket (0-95): severity
+	// dominates, then confidence, blast radius and available evidence.
+	Priority int `json:"priority"`
+}
+
+// RemediationStep is one actionable follow-up for a finding. Expected is the
+// output that confirms the step: without it the reader has a command but no
+// way to tell a healthy result from a broken one.
+type RemediationStep struct {
+	Title    string `json:"title"`
+	Command  string `json:"command"`
+	Risk     string `json:"risk"`               // "read-only" or "mutating"
+	Expected string `json:"expected,omitempty"` // what a healthy result shows
 }
 
 // SSSDLogError holds the human-readable description and samples of the actual log lines
@@ -110,6 +132,10 @@ type ExecutiveSummary struct {
 	TopCategory     string `json:"top_category"`    // dominant finding category, e.g. "krb5_realm"
 	TopCategoryHits int    `json:"top_category_hits"`
 	Headline        string `json:"headline"` // one-line triage statement
+
+	// The finding a reviewer should read first, with its computed priority.
+	TopPriority      string `json:"top_priority,omitempty"`
+	TopPriorityScore int    `json:"top_priority_score,omitempty"`
 }
 
 // ReportData holds the results of our analysis

@@ -29,33 +29,39 @@ func sortedMapKeys[V any](m map[string]V) []string {
 	return keys
 }
 
+// findingLess orders findings: severity first, then triage priority, then the
+// fields that identify the finding.
+func findingLess(a, b ConfigFinding) bool {
+	if a.Severity != b.Severity {
+		return a.Severity > b.Severity
+	}
+	if a.Priority != b.Priority {
+		return a.Priority > b.Priority
+	}
+	if a.Category != b.Category {
+		return a.Category < b.Category
+	}
+	if a.Message != b.Message {
+		return a.Message < b.Message
+	}
+	if a.SourcePath != b.SourcePath {
+		return a.SourcePath < b.SourcePath
+	}
+	if a.SourceLine != b.SourceLine {
+		return a.SourceLine < b.SourceLine
+	}
+	if a.SourceKey != b.SourceKey {
+		return a.SourceKey < b.SourceKey
+	}
+	return a.RuleID < b.RuleID
+}
+
 // canonicalizeReport imposes the order on the lists that are collected from
 // maps. Lists whose producer is sequential and whose order carries meaning
 // (problems, warnings, suggestions, matched articles) are left as they are.
 func canonicalizeReport(r *ReportData) {
-	// Collected while ranging the parsed config: critical first, then by the
-	// fields that identify the finding.
 	sort.SliceStable(r.ConfigFindings, func(i, j int) bool {
-		a, b := r.ConfigFindings[i], r.ConfigFindings[j]
-		if a.Severity != b.Severity {
-			return a.Severity > b.Severity
-		}
-		if a.Category != b.Category {
-			return a.Category < b.Category
-		}
-		if a.Message != b.Message {
-			return a.Message < b.Message
-		}
-		if a.SourcePath != b.SourcePath {
-			return a.SourcePath < b.SourcePath
-		}
-		if a.SourceLine != b.SourceLine {
-			return a.SourceLine < b.SourceLine
-		}
-		if a.SourceKey != b.SourceKey {
-			return a.SourceKey < b.SourceKey
-		}
-		return a.RuleID < b.RuleID
+		return findingLess(r.ConfigFindings[i], r.ConfigFindings[j])
 	})
 
 	// Problems and Warnings are deliberately NOT sorted: their order is the

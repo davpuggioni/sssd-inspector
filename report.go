@@ -152,6 +152,39 @@ func buildTextReport(report ReportData) string {
 		}
 	}
 
+	// Configuration findings with the code a ticket keeps, their triage rank
+	// and the follow-up commands with the output that confirms them.
+	if len(report.ConfigFindings) > 0 {
+		sb.WriteString(strings.Repeat("=", 60) + "\n")
+		sb.WriteString("             CONFIGURATION FINDINGS\n")
+		sb.WriteString(strings.Repeat("=", 60) + "\n")
+		for _, f := range report.ConfigFindings {
+			sb.WriteString(fmt.Sprintf(" [%s] %s\n", severityTag(f.Severity), f.Message))
+			source := fmt.Sprintf("        Source: %s | Key: %s | Line: %d", f.SourcePath, f.SourceKey, f.SourceLine)
+			if f.Priority > 0 {
+				source += fmt.Sprintf(" | Priority: %d", f.Priority)
+			}
+			if f.FindingID != "" {
+				source += " | ID: " + f.FindingID
+			}
+			sb.WriteString(source + "\n")
+			if doc := docLabel(f.DocRef, f.DocVersion); doc != "" {
+				sb.WriteString(fmt.Sprintf("        Doc: %s\n", doc))
+			}
+			for i, step := range f.NextSteps {
+				label := "Next"
+				if i > 0 {
+					label = "    "
+				}
+				sb.WriteString(fmt.Sprintf("        %s: %s → %s (%s)\n", label, step.Title, step.Command, step.Risk))
+				if step.Expected != "" {
+					sb.WriteString(fmt.Sprintf("             expected: %s\n", step.Expected))
+				}
+			}
+		}
+		sb.WriteString(strings.Repeat("-", 60) + "\n")
+	}
+
 	// Correlation graph: the GUI renders it interactively, but a TXT report
 	// pasted into a case must still say what is connected to what. The section
 	// is skipped entirely when the graph is empty (no headers, no "0 nodes").

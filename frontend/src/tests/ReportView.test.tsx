@@ -15,6 +15,14 @@ describe('ReportView', () => {
     expect(screen.getByText(/Log Patterns: 4/)).toBeInTheDocument();
   });
 
+  it('shows the top-priority finding with its priority', () => {
+    const summary = { ...makeReport().summary, top_priority: 'RC4 enctype present', top_priority_score: 84 };
+    render(<ReportView report={makeReport({ summary })} />);
+    expect(screen.getByText(/Top Priority:/).closest('.exec-top-priority')).toHaveTextContent(
+      'Top Priority: RC4 enctype present (priority 84)',
+    );
+  });
+
   it('lists skipped definition inputs with their file and line', () => {
     render(<ReportView report={makeReport()} />);
     const section = screen.getByText(/Definition Problems/).closest('details');

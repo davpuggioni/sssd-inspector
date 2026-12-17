@@ -43,3 +43,31 @@ describe('ConfigFindingsList — documentation provenance', () => {
     expect(docLabel(undefined, undefined)).toBe('');
   });
 });
+
+describe('ConfigFindingsList — triage fields', () => {
+  it('shows the finding id, the priority and the next steps with their expected output', () => {
+    render(
+      <ConfigFindingsList
+        findings={[
+          finding({
+            finding_id: '0123456789abcdef',
+            priority: 84,
+            next_steps: [
+              {
+                title: 'Show the owner of sssd.conf',
+                command: "stat -c '%U:%G %a %n' /etc/sssd/sssd.conf",
+                risk: 'read-only',
+                expected: 'root:root with 600, or root:sssd with 640',
+              },
+            ],
+          }),
+        ]}
+      />,
+    );
+
+    expect(screen.getByText('0123456789abcdef').closest('.finding-id')).not.toBeNull();
+    expect(screen.getByText(/Priority: 84/)).toBeInTheDocument();
+    expect(screen.getByText('Next steps')).toBeInTheDocument();
+    expect(screen.getByText(/Expected: root:root with 600, or root:sssd with 640/)).toBeInTheDocument();
+  });
+});

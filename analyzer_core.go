@@ -278,10 +278,16 @@ func analyzeData(ctx context.Context, dirPath string, anonymize bool, progressFu
 	report.Problems = deduplicateProblems(report.Problems)
 	report.Warnings = deduplicateProblems(report.Warnings)
 
+	// Next steps and triage rank: a known rule gets its own commands with the
+	// expected output; every other finding gets the generic checks. Priority
+	// counts the commands as evidence, so it runs after this pass.
+	attachNextSteps(&report)
+
 	// Executive summary: aggregate all signals into a health score and a
 	// dominant root-cause headline (computed after dedup so the counts are
 	// final, and before anonymization so the headline can be scrubbed too).
 	computeExecutiveSummary(&report)
+	computeTriagePriorities(&report)
 
 	// Final check: Validate if debug_level=9 was set during problems
 	if len(report.Problems) > 0 || len(report.SSSDLogErrors) > 0 {
@@ -340,6 +346,12 @@ func finalizeReport(r *ReportData, dirPath string, anonymize bool, progressFunc 
 	// entities that now share an ID: impose a total order on everything the
 	// analysis collected from a map, so the same input yields the same bytes.
 	canonicalizeReport(r)
+
+	// The finding code is a hash, not data: it survives redaction untouched,
+	// and the top-priority line is read from the ordered, scrubbed report so
+	// the summary and the first row of the list cannot disagree.
+	assignFindingIDs(r)
+	recordTopPriority(r)
 }
 
 // redactToken is an identity value harvested from evidence (raw SSSD logs)
@@ -946,6 +958,11 @@ func anonymizeReport(r *ReportData, dirPath string, extraTokens ...redactToken) 
 	for i := range r.ConfigFindings {
 		r.ConfigFindings[i].Message = maskString(r.ConfigFindings[i].Message)
 		r.ConfigFindings[i].Evidence = maskString(r.ConfigFindings[i].Evidence)
+		for j := range r.ConfigFindings[i].NextSteps {
+			r.ConfigFindings[i].NextSteps[j].Title = maskString(r.ConfigFindings[i].NextSteps[j].Title)
+			r.ConfigFindings[i].NextSteps[j].Command = maskString(r.ConfigFindings[i].NextSteps[j].Command)
+			r.ConfigFindings[i].NextSteps[j].Expected = maskString(r.ConfigFindings[i].NextSteps[j].Expected)
+		}
 		// SourceKey/SourcePath carry the raw domain in provenance strings
 		// such as "domain/example.test.ldap_id_mapping" (the section name is
 		// the domain in per-domain sssd.conf sections). They were never

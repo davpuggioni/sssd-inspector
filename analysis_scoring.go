@@ -212,6 +212,9 @@ func summaryLines(r ReportData) []string {
 	if s.TopCategory != "" {
 		lines = append(lines, fmt.Sprintf(" Dominant Category:   %s (%d findings)", s.TopCategory, s.TopCategoryHits))
 	}
+	if s.TopPriority != "" {
+		lines = append(lines, fmt.Sprintf(" Top Priority:        %s (priority %d)", truncateText(s.TopPriority, 120), s.TopPriorityScore))
+	}
 	if s.Headline != "" {
 		lines = append(lines, " Triage:              "+strings.TrimSpace(s.Headline))
 	}

@@ -136,6 +136,9 @@
 				<span class="exec-count count-warning">Warnings: {{.Summary.WarningCount}}</span>
 				<span class="exec-count count-info">Log Patterns: {{.Summary.LogErrorCount}}</span>
 			</div>
+			{{if .Summary.TopPriority}}
+			<div class="exec-top-priority"><strong>Top Priority:</strong> {{.Summary.TopPriority}} (priority {{.Summary.TopPriorityScore}})</div>
+			{{end}}
 		</div>
 	</div>
 
@@ -288,7 +291,15 @@
 		{{range .ConfigFindings}}
 			<div class="finding {{sevClass .Severity}}">
 				<div class="headline">{{.Message}}</div>
-				<div class="finding-meta">Source: {{.SourcePath}} | Key: {{.SourceKey}} | Line: {{if gt .SourceLine 0}}{{.SourceLine}}{{else}}n/a{{end}}{{if .RuleID}} | Rule: <code>{{.RuleID}}</code>{{end}}{{if .Confidence}} | Confidence: {{.Confidence}}{{end}}{{with docLabel .DocRef .DocVersion}} | Doc: {{.}}{{end}}{{if .Evidence}}<br/>Evidence: <code>{{.Evidence}}</code>{{end}}</div>
+				<div class="finding-meta">Source: {{.SourcePath}} | Key: {{.SourceKey}} | Line: {{if gt .SourceLine 0}}{{.SourceLine}}{{else}}n/a{{end}}{{if gt .Priority 0}} | Priority: {{.Priority}}{{end}}{{if .FindingID}} | <span class="finding-id">ID: <code>{{.FindingID}}</code></span>{{end}}{{if .RuleID}} | Rule: <code>{{.RuleID}}</code>{{end}}{{if .Confidence}} | Confidence: {{.Confidence}}{{end}}{{with docLabel .DocRef .DocVersion}} | Doc: {{.}}{{end}}{{if .Evidence}}<br/>Evidence: <code>{{.Evidence}}</code>{{end}}</div>
+				{{if .NextSteps}}
+				<div class="finding-actions">
+					<div class="finding-actions-title">Next steps</div>
+					<ol>
+						{{range .NextSteps}}<li>{{.Title}}: <code>{{.Command}}</code> ({{.Risk}}){{if .Expected}}<div class="ad-meta">Expected: {{.Expected}}</div>{{end}}</li>{{end}}
+					</ol>
+				</div>
+				{{end}}
 			</div>
 		{{end}}
 	{{end}}
