@@ -1,9 +1,9 @@
 // ComparisonView — the -compare report: two analyses and the delta between them.
 //
 // The CLI prints this as a text diff (RESOLVED / NEW / UNCHANGED). The window
-// keeps the same three groups and the same keys — `category||message` for a
-// finding, `cluster||description` for a temporal cluster — but splits the key
-// so the category reads as a label instead of being glued to the message.
+// keeps the same three groups and the same keys — `category||message||finding_id`
+// for a finding, `cluster||description` for a temporal cluster — but splits the
+// key so the category reads as a label and the finding ID stays visible.
 import type { ComparisonState } from '../../hooks/useAnalysis';
 import { listOf } from '../../utils/payload';
 import { Section } from '../common/Section';
@@ -17,14 +17,19 @@ const GROUPS = [
 
 type GroupTone = (typeof GROUPS)[number]['tone'];
 
-// Every key is built by the Go side as "<category>||<text>", so the separator
-// is always there.
+// Every key is built by the Go side as "<category>||<text>" or
+// "<category>||<text>||<finding_id>". Older payloads without the ID still
+// split at the first separator.
 function Entry({ entry }: { entry: string }) {
-  const separator = entry.indexOf('||');
+  const parts = entry.split('||');
+  const category = parts[0] ?? '';
+  const findingId = parts.length > 2 ? parts[parts.length - 1] : '';
+  const text = (findingId ? parts.slice(1, -1) : parts.slice(1)).join('||');
   return (
     <li>
-      <span className="comparison-category">{entry.slice(0, separator)}</span>
-      <span>{entry.slice(separator + 2)}</span>
+      <span className="comparison-category">{category}</span>
+      <span>{text}</span>
+      {findingId ? <code className="comparison-id">{findingId}</code> : null}
     </li>
   );
 }

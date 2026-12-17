@@ -45,3 +45,14 @@ func assignFindingIDs(r *ReportData) {
 		r.ConfigFindings[i].FindingID = findingCode(r.ConfigFindings[i])
 	}
 }
+
+// compareFindingKey is the differential key of a finding: the category and
+// message a reader sees, plus the stable finding ID that decides whether two
+// runs carry the same finding.
+func compareFindingKey(f ConfigFinding) string {
+	id := f.FindingID
+	if id == "" {
+		id = findingCode(f)
+	}
+	return f.Category + "||" + f.Message + "||" + id
+}

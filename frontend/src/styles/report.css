@@ -1221,6 +1221,12 @@
 .comparison-new .comparison-category { background: rgba(198, 40, 40, 0.18); }
 .comparison-resolved .comparison-category { background: rgba(26, 127, 55, 0.18); }
 
+.comparison-id {
+	margin-left: auto;
+	font-size: 11px;
+	opacity: 0.7;
+}
+
 .comparison-empty {
 	font-size: 13px;
 	opacity: 0.7;

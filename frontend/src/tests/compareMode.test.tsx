@@ -83,6 +83,8 @@ describe('App — compare mode', () => {
     expect(screen.getByText('+18')).toBeInTheDocument();
     expect(screen.getByText('Resolver slow')).toBeInTheDocument();
     expect(screen.getByText('Weak cipher negotiated')).toBeInTheDocument();
+    expect(screen.getByText('1111222233334444')).toBeInTheDocument();
+    expect(screen.getByText('5555666677778888')).toBeInTheDocument();
   });
 
   it('does not store a comparison as the last session', async () => {

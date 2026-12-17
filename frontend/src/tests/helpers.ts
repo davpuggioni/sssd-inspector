@@ -116,9 +116,9 @@ export function makeComparison(overrides: Partial<ComparisonReport> = {}): Compa
   return {
     a,
     b,
-    common: ['crypto||RC4 enctype present'],
-    only_in_a: ['dns||Resolver slow'],
-    only_in_b: ['crypto||Weak cipher negotiated'],
+    common: ['crypto||RC4 enctype present||abcdef0123456789'],
+    only_in_a: ['dns||Resolver slow||1111222233334444'],
+    only_in_b: ['crypto||Weak cipher negotiated||5555666677778888'],
     score_delta: 18,
     ...overrides,
   } as ComparisonReport;

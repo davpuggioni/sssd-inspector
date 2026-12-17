@@ -1195,15 +1195,13 @@ func CompareConfigsAnonymized(dirA, dirB string, anonymize bool, progressFunc fu
 
 	progressFunc("Computing delta…", 90)
 
-	keySet := func(r ReportData) map[string]int {
-		m := make(map[string]int)
+	keySet := func(r ReportData) map[string]struct{} {
+		m := make(map[string]struct{})
 		for _, f := range r.ConfigFindings {
-			k := f.Category + "||" + f.Message
-			m[k]++
+			m[compareFindingKey(f)] = struct{}{}
 		}
 		for _, c := range r.TemporalClusters {
-			k := "cluster||" + c.Description
-			m[k] += c.EventCount
+			m["cluster||"+c.Description] = struct{}{}
 		}
 		return m
 	}
