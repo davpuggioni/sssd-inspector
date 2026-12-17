@@ -54,7 +54,7 @@ The license note is also printed at the bottom of every generated report.
 - Optional `rules.yaml` / `rules/*.yaml`: add site-specific detectors **without recompiling** (see `rules/example.yaml`)
 
 ### Core Analysis Engine
-- **Single-Pass Log Scanning** — Scans the relevant log files (`sssd.txt`, `messages`, `messages.txt` — see `analyzer_singlepass.go`) in one pass, extracting errors, warnings, timeline events, and KB article evidence simultaneously
+- **Single-Pass Log Scanning** — Scans the relevant log files (`sssd.txt`, `messages`, `messages.txt`, `warn.txt` — see `analyzer_singlepass.go`) in one pass, extracting errors, warnings, timeline events, and KB article evidence simultaneously
 - **220+ Error Patterns** — Pattern database of SSSD error signatures mapped to human-readable descriptions (plus test-only auxiliary entries), covering:
   - **Kerberos** — Clock skew, encryption type mismatches, KDC unreachable, FAST tunnel failures
   - **LDAP/AD** — TLS handshake failures, SASL bind errors, USN rollbacks, LDAP size limits

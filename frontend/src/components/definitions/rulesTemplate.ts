@@ -25,7 +25,7 @@ export const SCHEMA_HELP: Array<{ field: string; required: boolean; description:
   { field: 'patterns', required: true, description: 'One or more strings. Matched case-insensitively (literal) or through RE2 (regex).' },
   { field: 'message', required: true, description: 'Finding text, rendered as "[RULE: name] message" in the report.' },
   { field: 'category', required: false, description: 'Groups the finding (e.g. crypto, dns, kerberos).' },
-  { field: 'files', required: false, description: 'File names scanned inside the supportconfig. Default: sssd.conf, sssd.txt, messages, messages.txt.' },
+  { field: 'files', required: false, description: 'File names scanned inside the supportconfig. Default: sssd.conf, sssd.txt, messages, messages.txt, warn.txt.' },
   { field: 'match', required: false, description: 'any (default) fires on the first matching line; all requires every pattern on one line.' },
   { field: 'pattern_type', required: false, description: 'literal (default) or regex (RE2, case-insensitive).' },
 ];

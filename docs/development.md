@@ -444,7 +444,7 @@ rules:
   - name: "custom-ldap-referral-check"
     severity: "warning"          # critical | error | warning
     category: "ldap"             # category string
-    files: ["sssd.txt", "messages", "messages.txt"]
+    files: ["sssd.txt", "messages", "messages.txt", "warn.txt"]
     patterns:
       - "Failed to set the LDAP referrer option"
     pattern_type: "literal"      # literal (default) | regex
