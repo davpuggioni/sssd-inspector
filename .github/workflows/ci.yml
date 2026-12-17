@@ -80,7 +80,7 @@ jobs:
 
       - name: Build both binaries
         run: |
-          go build -o /tmp/sssd-inspector-hybrid .
+          go build -tags "desktop production webkit2_41" -o /tmp/sssd-inspector-hybrid .
           go build -tags cli -o /tmp/sssd-inspector-cli .
 
       - name: Unit tests (default build)
