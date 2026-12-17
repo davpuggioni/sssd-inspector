@@ -1,0 +1,13 @@
+#==[ Command ]==
+# /etc/krb5.conf
+[libdefaults]
+    default_realm = EXAMPLE.TEST
+    dns_lookup_realm = false
+
+[domain_realm]
+    .example.test = EXAMPLE.TEST
+    example.test = EXAMPLE.TEST
+
+#==[ Command ]==
+# stat -c '%A %U %G %n' /etc/sssd/sssd.conf
+-rw------- 1 root root 1024 Mar 10 10:00 sssd.conf

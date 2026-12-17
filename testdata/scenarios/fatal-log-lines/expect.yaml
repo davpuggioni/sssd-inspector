@@ -1,0 +1,37 @@
+id: fatal-log-lines
+title: Fatal log lines prove SSSD cannot start
+notes: 'One line for each fatal signature: every one must become a critical finding.'
+findings:
+  - rule_id: log:sssd-conf-permissions
+    severity: critical
+    min_count: 1
+  - rule_id: log:sssd-confdb-init
+    severity: critical
+    min_count: 1
+  - rule_id: log:sssd-missing-library
+    severity: critical
+    min_count: 1
+  - rule_id: log:sssd-nss-restart
+    severity: critical
+    min_count: 1
+  - rule_id: log:sssd-root-group
+    severity: critical
+    min_count: 1
+  - rule_id: log:sssd-state-permissions
+    severity: critical
+    min_count: 1
+graph_findings:
+  - rule_id: log:kb-suggestion
+    severity: warning
+    min_count: 2
+  - rule_id: log:log-error
+    severity: warning
+    min_count: 6
+  - rule_id: log:temporal-burst
+    severity: warning
+    min_count: 1
+graph_node_kinds:
+  - entity=3
+  - finding=15
+graph_edge_shapes:
+  - entity_to_entity:entity->entity=3

@@ -274,6 +274,10 @@ func analyzeData(ctx context.Context, dirPath string, anonymize bool, progressFu
 	}
 
 	// ---- Phase 7: Final checks ----
+	// A fatal log line that proves SSSD cannot start becomes a critical
+	// finding before the score and the headline are computed.
+	attachFatalLogFindings(&report)
+
 	// Clean up duplicate entries mapped during distributed analysis
 	report.Problems = deduplicateProblems(report.Problems)
 	report.Warnings = deduplicateProblems(report.Warnings)

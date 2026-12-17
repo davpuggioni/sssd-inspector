@@ -1,0 +1,9 @@
+(2026-03-03 09:12:01): [sssd] [sss_log_get_own_format] (0x0100): sssd version 2.10.2 started
+(2026-03-03 09:12:02): [sssd] [sss_config_file] (0x0010): Can't read config: 'File ownership and permissions check failed'
+(2026-03-03 09:12:02): [sssd] [sss_config_file] (0x0010): Failed to read configuration: 'File ownership and permissions check failed'
+(2026-03-03 09:12:04): [sssd] [sss_config_file] (0x0010): Can't read config: 'File ownership and permissions check failed'
+(2026-03-03 09:12:05): [sssd] [sss_confdb_init] (0x0010): ConfDB initialization has failed [22]
+(2026-03-03 09:12:06): [sssd] [sss_confdb_init] (0x0010): ConfDB initialization has failed [Operation not permitted]
+(2026-03-03 09:12:07): [sssd] [sss_ldap] (0x0010): File must be owned by gid [0]
+(2026-03-03 09:12:08): [sssd] [sss_nss] (0x0010): Could not restart critical service [nss]
+(2026-03-03 09:12:09): [sssd] [sss_ldap] (0x0010): error while loading shared libraries: libldb.so.2

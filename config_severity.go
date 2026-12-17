@@ -77,7 +77,7 @@ func catalogSeverity(want Severity, confidence, ruleID string) Severity {
 	if strings.HasPrefix(ruleID, "rule:") {
 		return want
 	}
-	if errorCapableRules[ruleID] {
+	if errorCapableRules[ruleID] || isFatalLogRule(ruleID) {
 		return want
 	}
 	return SevWarning

@@ -411,6 +411,8 @@ func analyzeLogsOnly(ctx context.Context, dirPath string, logFiles []string, ano
 		return report
 	}
 
+	attachFatalLogFindings(&report)
+
 	report.Problems = deduplicateProblems(report.Problems)
 	report.Warnings = deduplicateProblems(report.Warnings)
 

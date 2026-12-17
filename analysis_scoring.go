@@ -95,12 +95,13 @@ func computeExecutiveSummary(r *ReportData) {
 	}
 
 	// Weighted linear penalty model, floored at 0.
+	logPatterns := chargeableLogErrors(r)
 	score := 100
 	score -= penaltyCritical * s.CriticalCount
 	score -= penaltyError * s.ErrorCount
 	score -= penaltyProblem * (s.ProblemCount - mirroredProblems)
 	score -= penaltyWarning * (s.WarningCount - mirroredWarnings)
-	score -= penaltyLogError * s.LogErrorCount
+	score -= penaltyLogError * logPatterns
 	if score < 0 {
 		score = 0
 	}
@@ -108,6 +109,22 @@ func computeExecutiveSummary(r *ReportData) {
 
 	s.TopCategory, s.TopCategoryHits = dominantCategory(r, weightedLog)
 	s.Headline = buildHeadline(r, s, weightedLog)
+}
+
+// chargeableLogErrors counts the log patterns that still cost points: the ones
+// that did not become a finding. A fatal line is charged once, as the critical
+// finding it raised, and keeps its row in the log list as the evidence.
+func chargeableLogErrors(r *ReportData) int {
+	promoted := 0
+	for _, f := range r.ConfigFindings {
+		if isFatalLogRule(f.RuleID) {
+			promoted++
+		}
+	}
+	if promoted > len(r.SSSDLogErrors) {
+		promoted = len(r.SSSDLogErrors)
+	}
+	return len(r.SSSDLogErrors) - promoted
 }
 
 // dominantCategory returns the most weighted finding category, breaking ties in
