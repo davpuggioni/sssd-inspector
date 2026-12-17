@@ -14,6 +14,14 @@
   (`Title`, `Command`, `Risk`, `Expected`). Known rules use a small catalog of
   runnable checks; other rules get generic checks. Next steps are masked during
   anonymization and printed in TXT, HTML, JSON and the window.
+* **Report values in next-step commands.** `<domain>`, `<realm>` and `<hostname>`
+  are replaced with values known in the report. A placeholder stays when the
+  value is missing or contains characters outside letters, digits, dot and
+  hyphen, so a command cannot gain a shell metacharacter.
+* **Comparison by finding ID.** `-compare` builds each finding key as
+  `category||message||finding_id`. The same defect stays unchanged across runs,
+  and two findings with the same text in different sections become resolved and
+  new. The window shows the finding ID next to the entry.
 * **SELinux/ACL mark on `sssd.conf`.** GNU ls appends `.`, `+` or `?` after the
   mode for a security context or ACL. The mark is trimmed before comparing the
   mode, so a correct `sssd.conf` is no longer reported, and a wrong mode still
