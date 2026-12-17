@@ -54,9 +54,15 @@ web-build: frontend/node_modules
 web-test: frontend/node_modules
 	cd frontend && $(NPM) test
 
+# Tags the Wails Go build needs: desktop+production are the equivalent of the
+# wails CLI release build, webkit2_41 selects webkit2gtk-4.1 (as build_release.sh
+# does). Without them the binary compiles but exits at startup with "Wails
+# applications will not build without the correct build tags".
+GUI_TAGS := desktop production webkit2_41
+
 build: web-build
 	mkdir -p $(BIN)
-	$(GO) build -o $(BIN)/sssd-inspector .
+	$(GO) build -tags "$(GUI_TAGS)" -o $(BIN)/sssd-inspector .
 	$(GO) build -tags cli -o $(BIN)/sssd-inspector-cli .
 
 build-cli: web-build
