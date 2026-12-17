@@ -11,51 +11,45 @@
 // descriptions are the ones buildErrorPatterns produces.
 package main
 
+import "strings"
+
 // fatalLogFinding describes one log pattern that proves SSSD cannot run.
 type fatalLogFinding struct {
 	// description is the dictionary text from buildErrorPatterns. The match is
 	// exact: a new pattern needs a new entry, and a reworded one fails its test.
 	description string
-	// key names the cause inside the report, after "logs".
-	key     string
-	message string
-	ruleID  string
+	message     string
+	ruleID      string
 }
 
 var fatalLogFindings = []fatalLogFinding{
 	{
 		description: "Config Error: /etc/sssd/sssd.conf has incorrect ownership or permissions.",
-		key:         "sssd.conf-permissions",
 		message:     "SSSD cannot read /etc/sssd/sssd.conf: the file has the wrong owner, group or permissions. Every SSSD start fails until the file is 'root:root' with mode 0600, or 'root:sssd' with mode 0640.",
 		ruleID:      "log:sssd-conf-permissions",
 	},
 	{
 		description: "Config Error: SSSD couldn't load the configuration database. Check sssd.conf for syntax errors or typos.",
-		key:         "confdb-init",
 		message:     "SSSD cannot load its configuration database, so the daemon does not start. Correct sssd.conf and restart the service.",
 		ruleID:      "log:sssd-confdb-init",
 	},
 	{
 		description: "Permission Denied: SSSD cannot access its configuration or state files.",
-		key:         "state-permissions",
 		message:     "SSSD cannot access its configuration or state files. The daemon cannot run correctly until the permissions on those files and directories are fixed.",
 		ruleID:      "log:sssd-state-permissions",
 	},
 	{
 		description: "System Error: The primary group of the root user has been modified, or SSSD pipe permissions are broken.",
-		key:         "root-group",
 		message:     "The primary group of root, or the SSSD pipe permissions, have been changed. The SSSD services cannot talk to each other until they are restored.",
 		ruleID:      "log:sssd-root-group",
 	},
 	{
 		description: "Service Crash: SSSD could not restart the NSS service (Often caused if the 'sssd' system user is missing).",
-		key:         "nss-restart",
 		message:     "SSSD cannot restart the NSS responder, often because the 'sssd' system user is missing. Name lookups stop working.",
 		ruleID:      "log:sssd-nss-restart",
 	},
 	{
 		description: "Library Error: SSSD failed to start due to missing shared libraries.",
-		key:         "missing-library",
 		message:     "SSSD cannot start: one of its shared libraries is missing or damaged.",
 		ruleID:      "log:sssd-missing-library",
 	},
@@ -85,7 +79,7 @@ func attachFatalLogFindings(r *ReportData) {
 				evidence = logErr.Examples[0]
 			}
 			addConfigFindingEx(r, SevCritical, "sssd", fatal.message,
-				"logs", fatal.key, 0, evidence, fatal.ruleID, ConfidenceLog, "sssd(8)")
+				"logs", strings.TrimPrefix(fatal.ruleID, "log:"), 0, evidence, fatal.ruleID, ConfidenceLog, "sssd(8)")
 			// One finding per cause, however many times the line repeats.
 			break
 		}
