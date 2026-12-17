@@ -1,5 +1,39 @@
 # Implementation Summary
 
+## 2026-12-17 — Triage fields, fatal log findings and SLES warn.txt
+
+* **Stable `finding_id`.** Every finding carries a 16-character code built from
+  its category, path, key and normalized message. A moved or reworded line keeps
+  the code, so a ticket can match a finding across runs. The code is assigned
+  after anonymization, and the finding list is ordered by severity, then
+  priority, then the identifying fields.
+* **Triage priority.** Findings get a 0–94 rank inside their severity bucket from
+  confidence, blast radius and evidence. The summary names the `Top Priority`
+  with its score; TXT, HTML and the window print the priority on each finding.
+* **Next steps with expected output.** Each finding lists follow-up commands
+  (`Title`, `Command`, `Risk`, `Expected`). Known rules use a small catalog of
+  runnable checks; other rules get generic checks. Next steps are masked during
+  anonymization and printed in TXT, HTML, JSON and the window.
+* **SELinux/ACL mark on `sssd.conf`.** GNU ls appends `.`, `+` or `?` after the
+  mode for a security context or ACL. The mark is trimmed before comparing the
+  mode, so a correct `sssd.conf` is no longer reported, and a wrong mode still
+  names the clean mode in the error.
+* **`warn.txt` is a log source.** SLES rsyslog stores warning-level lines in
+  `/var/log/warn`, which supportconfig saves as `warn.txt`. It is now part of
+  `SupportconfigLogFiles()`, the scanned log set and the default rule files. A
+  byte-identical line copied into another file of the bundle is counted once in
+  the timeline; repeats inside one file still count.
+* **gssproxy and KCM failures.** Failure lines from `gssproxy` and `sssd_kcm` in
+  the syslog now become diagnostic rows and timeline events. A line already
+  explained by another error pattern keeps that cause; start and reload lines do
+  not fire.
+* **Fatal log lines are critical findings.** Six log signatures that prove SSSD
+  cannot start now raise a critical finding in both analysis modes. The score
+  charges the line once as the finding, not also as a log pattern. A golden
+  scenario covers all six signatures.
+* **CI**: the “Build both binaries” step now passes the Wails tags
+  (`desktop production webkit2_41`) like the Makefile.
+
 ## 2026-12-10 — Version 0.2.9
 
 * The HTML report and the window now read in the same order, print the
