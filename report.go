@@ -171,14 +171,13 @@ func buildTextReport(report ReportData) string {
 			if doc := docLabel(f.DocRef, f.DocVersion); doc != "" {
 				sb.WriteString(fmt.Sprintf("        Doc: %s\n", doc))
 			}
-			for i, step := range f.NextSteps {
-				label := "Next"
-				if i > 0 {
-					label = "    "
-				}
-				sb.WriteString(fmt.Sprintf("        %s: %s → %s (%s)\n", label, step.Title, step.Command, step.Risk))
-				if step.Expected != "" {
-					sb.WriteString(fmt.Sprintf("             expected: %s\n", step.Expected))
+			if len(f.NextSteps) > 0 {
+				sb.WriteString("        Next steps:\n")
+				for i, step := range f.NextSteps {
+					sb.WriteString(fmt.Sprintf("          %d. %s: %s (%s)\n", i+1, step.Title, step.Command, step.Risk))
+					if step.Expected != "" {
+						sb.WriteString(fmt.Sprintf("             Expected: %s\n", step.Expected))
+					}
 				}
 			}
 		}

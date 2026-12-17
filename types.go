@@ -49,7 +49,7 @@ type ConfigFinding struct {
 	// executed by the application.
 	NextSteps []RemediationStep `json:"next_steps,omitempty"`
 
-	// Priority ranks findings inside their severity bucket (0-95): severity
+	// Priority ranks findings inside their severity bucket (0-94): severity
 	// dominates, then confidence, blast radius and available evidence.
 	Priority int `json:"priority"`
 }

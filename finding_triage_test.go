@@ -58,7 +58,7 @@ func TestAssignFindingIDsFillsEveryFinding(t *testing.T) {
 // TestPriorityRanksFindings: severity dominates; confidence, blast radius and
 // evidence order findings inside a severity bucket.
 func TestPriorityRanksFindings(t *testing.T) {
-	api := ConfigFinding{Severity: SevError, Category: "access", Confidence: "api", SourceLine: 1, Evidence: "x", DocRef: "sssd-ad(5)", NextSteps: genericNextSteps}
+	api := ConfigFinding{Severity: SevError, Category: "access", Confidence: "api", SourceLine: 1, Evidence: "x", DocRef: "sssd-ad(5)"}
 	heur := ConfigFinding{Severity: SevError, Category: "dns", Confidence: "heuristic"}
 	warn := ConfigFinding{Severity: SevWarning, Category: "access", Confidence: "api", Evidence: "x"}
 	if priorityScore(api) <= priorityScore(heur) {
@@ -70,8 +70,8 @@ func TestPriorityRanksFindings(t *testing.T) {
 
 	r := &ReportData{ConfigFindings: []ConfigFinding{warn, heur, api}}
 	computeTriagePriorities(r)
-	if r.ConfigFindings[2].Priority == 0 || r.ConfigFindings[2].Priority >= 100 {
-		t.Errorf("priority = %d, want 1..99", r.ConfigFindings[2].Priority)
+	if r.ConfigFindings[2].Priority == 0 || r.ConfigFindings[2].Priority > 95 {
+		t.Errorf("priority = %d, want 1..95", r.ConfigFindings[2].Priority)
 	}
 	canonicalizeReport(r)
 	if r.ConfigFindings[0].Message != api.Message {
@@ -161,8 +161,9 @@ func TestReportPrintsFindingIDPriorityAndNextSteps(t *testing.T) {
 		"CONFIGURATION FINDINGS",
 		"Priority: 84",
 		"ID: 0123456789abcdef",
+		"Next steps:",
 		"stat -c '%U:%G %a %n' /etc/sssd/sssd.conf",
-		"expected: root:root with 600, or root:sssd with 640",
+		"Expected: root:root with 600, or root:sssd with 640",
 		"Top Priority:        SSSD cannot read /etc/sssd/sssd.conf (priority 84)",
 	} {
 		if !strings.Contains(text, want) {

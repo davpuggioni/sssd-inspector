@@ -23,24 +23,22 @@ var confidencePoints = map[string]int{
 }
 
 // blastRadiusPoints rewards categories whose failure stops authentication or
-// access for every user, not just one lookup.
+// access for every user, not just one lookup. Only categories that findings
+// actually carry are listed.
 var blastRadiusPoints = map[string]int{
-	"access":          10,
-	"join":            10,
-	"krb5_realm":      9,
-	"ad_gpo":          8,
-	"pam":             8,
-	"dns":             7,
-	"ad_server":       7,
-	"time":            6,
-	"idmap":           6,
-	"crypto":          6,
-	"keytab":          9,
-	"cifs":            7,
-	"kerberos_client": 7,
-	"trust":           6,
-	"offline":         6,
-	"sssd":            9,
+	"access":     10,
+	"join":       10,
+	"krb5_realm": 9,
+	"keytab":     9,
+	"sssd":       9,
+	"gpo":        8,
+	"ad_server":  7,
+	"dns":        7,
+	"krb5":       7,
+	"tls":        7,
+	"crypto":     6,
+	"idmap":      6,
+	"offline":    6,
 }
 
 func basePriority(sev Severity) int {
@@ -54,32 +52,24 @@ func basePriority(sev Severity) int {
 	}
 }
 
-// priorityScore computes the 0-95 rank of one finding.
+// priorityScore computes the 0-94 rank of one finding.
 func priorityScore(f ConfigFinding) int {
 	score := basePriority(f.Severity)
 	score += confidencePoints[f.Confidence]
 	score += blastRadiusPoints[f.Category]
-	bonus := 0
 	if f.SourceLine > 0 {
-		bonus++
+		score++
 	}
 	if f.Evidence != "" {
-		bonus += 2
+		score += 2
 	}
 	if f.DocRef != "" {
-		bonus++
+		score++
 	}
-	if len(f.NextSteps) > 0 {
-		bonus++
-	}
-	if bonus > 5 {
-		bonus = 5
-	}
-	return score + bonus
+	return score
 }
 
-// computeTriagePriorities fills Priority on every finding. It must run after
-// attachNextSteps, whose command list counts as evidence.
+// computeTriagePriorities fills Priority on every finding.
 func computeTriagePriorities(r *ReportData) {
 	for i := range r.ConfigFindings {
 		r.ConfigFindings[i].Priority = priorityScore(r.ConfigFindings[i])

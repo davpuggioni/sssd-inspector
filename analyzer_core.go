@@ -282,9 +282,8 @@ func analyzeData(ctx context.Context, dirPath string, anonymize bool, progressFu
 	report.Problems = deduplicateProblems(report.Problems)
 	report.Warnings = deduplicateProblems(report.Warnings)
 
-	// Next steps and triage rank: a known rule gets its own commands with the
-	// expected output; every other finding gets the generic checks. Priority
-	// counts the commands as evidence, so it runs after this pass.
+	// Next steps: a known rule gets its own commands with the expected output;
+	// every other finding gets the generic checks.
 	attachNextSteps(&report)
 
 	// Executive summary: aggregate all signals into a health score and a
