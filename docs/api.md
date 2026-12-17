@@ -85,7 +85,7 @@ try {
 - `anonymize` (bool): Redact PII in **both** sides; the diff carries both reports
 
 **Returns**:
-- `ComparisonReport`: `{a, b, common, only_in_a, only_in_b, score_delta}`. `score_delta` is `health_score(B) − health_score(A)`, so a positive value means B is healthier. Group keys are `category||message` for a finding and `cluster||description` for a temporal cluster, exactly as the CLI prints them.
+- `ComparisonReport`: `{a, b, common, only_in_a, only_in_b, score_delta}`. `score_delta` is `health_score(B) − health_score(A)`, so a positive value means B is healthier. Group keys are `category||message||finding_id` for a finding and `cluster||description` for a temporal cluster, exactly as the CLI prints them. The finding ID is the stable code of the finding, so the diff matches the same defect across runs.
 - `error`: Resolution error naming the failing side, or "compare requires two supportconfig paths"
 
 **Example Usage**:
