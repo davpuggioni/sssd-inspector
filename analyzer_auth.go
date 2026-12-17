@@ -374,7 +374,10 @@ func analyzeSSSDFilePermissions(dirPath string, report *ReportData) {
 		if !foundConfErr && strings.HasPrefix(lineTrimmed, "-") && strings.HasSuffix(lineTrimmed, "sssd.conf") {
 			fields := strings.Fields(lineTrimmed)
 			if len(fields) >= 8 {
-				perms, owner, group := fields[0], fields[2], fields[3]
+				// GNU ls appends a mark after the mode: '.' for a security
+				// context, '+' for an ACL and '?' when it cannot tell. The
+				// mark is not part of the mode.
+				perms, owner, group := strings.TrimRight(fields[0], ".+?"), fields[2], fields[3]
 
 				if isSles15SP7 {
 					// SLES 15 SP7 accepts BOTH documented variants:

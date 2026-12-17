@@ -38,6 +38,28 @@ func TestAnalyzePermissions_NewVersion(t *testing.T) {
 	}
 }
 
+// Test: GNU ls marks a mode with '.', '+' or '?' for SELinux or ACL; the
+// mark is not part of the mode and a correct sssd.conf must stay valid.
+func TestAnalyzePermissions_SSSDConfTrailingMark(t *testing.T) {
+	for _, mark := range []string{".", "+", "?"} {
+		t.Run(mark, func(t *testing.T) {
+			dir := setupMockDir(t, map[string]string{
+				"rpm.txt":  "sssd-2.10.2-150700.4.1.x86_64\n",
+				"sssd.txt": "-rw-r----- 1 root sssd 1024 Mar 10 10:00 sssd.conf" + mark + "\n",
+			})
+			defer os.RemoveAll(dir)
+
+			var report ReportData
+			analyzePackages(dir, &report)
+			analyzeSSSDFilePermissions(dir, &report)
+
+			if containsString(report.Problems, "sssd.conf") {
+				t.Errorf("valid root:sssd 0640 with ls mark %q reported a problem: %v", mark, report.Problems)
+			}
+		})
+	}
+}
+
 // Test: Verify Disk Space warning for full partitions
 func TestAnalyzeDiskSpace_Critical(t *testing.T) {
 	dir := setupMockDir(t, map[string]string{
