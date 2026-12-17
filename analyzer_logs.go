@@ -389,6 +389,66 @@ var logPatternCategory = map[string]string{
 	"Shells Limit Exceeded": "enum",
 	"Packet Overload":       "enum",
 	"TUNING":                "enum",
+
+	// GSSAPI proxy / KCM daemon (syslog lines, see syslogDaemonFailures)
+	"GSSAPI Proxy Failure":         "krb5",
+	"KCM Credential Cache Failure": "krb5",
+}
+
+// syslogDaemonFailures covers the two daemons that fail next to SSSD without
+// being part of it. They write to the syslog, never to /var/log/sssd, and no
+// pattern above names them: a GSSAPI service that cannot get a ticket and a KCM
+// cache that cannot store one break NFS, SQL and HTTP Negotiate while a normal
+// login still works, so the report has to carry the line.
+//
+// tags are the syslog program names as rsyslog writes them ("sssd_kcm" on
+// SLES, and sssd's own logging spells the KCM responder "[sssd[kcm]]").
+var syslogDaemonFailures = []struct {
+	tags        []string
+	description string
+}{
+	{
+		tags: []string{"gssproxy"},
+		description: "GSSAPI Proxy Failure: gssproxy could not serve a GSSAPI request (no credential cache, keytab or service key). " +
+			"Services that need Kerberos - NFS with sec=krb5, SQL Server, HTTP Negotiate - fail while an ordinary login still works.",
+	},
+	{
+		tags: []string{"sssd_kcm", "sssd[kcm]"},
+		description: "KCM Credential Cache Failure: the SSSD KCM daemon could not store or read a Kerberos credential cache. " +
+			"Tickets kept in memory are lost, so SSO, NFS and other GSSAPI services stop working while a normal login still succeeds.",
+	},
+}
+
+// syslogFailureWords decide whether a line from those daemons is a fault. These
+// daemons log their whole life (start, reload, request served), so the daemon
+// name alone is not a finding.
+var syslogFailureWords = []string{
+	"failed", "failure", "error", "cannot", "unable", "does not have",
+	"no such", "denied", "corrupt", "not found", "missing",
+}
+
+// syslogDaemonFailure returns the diagnostic description for a failure line of
+// the GSSAPI proxy or the KCM daemon. A start or reload line returns false: it
+// is not a fault.
+func syslogDaemonFailure(lower string) (string, bool) {
+	for _, d := range syslogDaemonFailures {
+		named := false
+		for _, tag := range d.tags {
+			if strings.Contains(lower, tag) {
+				named = true
+				break
+			}
+		}
+		if !named {
+			continue
+		}
+		for _, word := range syslogFailureWords {
+			if strings.Contains(lower, word) {
+				return d.description, true
+			}
+		}
+	}
+	return "", false
 }
 
 // exclusionPatterns are case-insensitive substrings. When a log line contains

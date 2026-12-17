@@ -68,6 +68,9 @@ var prefilterAlwaysKeep = []string{
 	"sssd", "krb5", "ldap", "keytab", "winbind", "ad ", "gpo", "pam",
 	"nss", "hbac", "ipa", "kdc", "tgt ", "tls", "gssapi", "library",
 	"dlopen", "shared",
+	// The daemons checked by syslogDaemonFailure, with the spellings rsyslog
+	// and sssd's own logging use.
+	"gssproxy", "sssd_kcm", "sssd[kcm]",
 }
 
 // prefilterGenericWords are common log/English words that make a poor
@@ -420,9 +423,11 @@ func performSinglePassScanOnFiles(dirPath string, logFiles []string, macType str
 			// handlePattern centralizes the per-match processing so it can be
 			// invoked both by the Aho-Corasick automaton (literals) and by the
 			// RE2 fallback (regex-routed patterns).
+			matchedError := false
 			handlePattern := func(info patternInfo) {
 				switch info.category {
 				case mcError:
+					matchedError = true
 					// Collect error examples (max 3 per description)
 					examples := errorExamples[info.description]
 					if len(examples) < 3 {
@@ -500,6 +505,14 @@ func performSinglePassScanOnFiles(dirPath string, logFiles []string, macType str
 				}
 			}
 
+			// A failure line from the GSSAPI proxy or the KCM daemon, which no
+			// pattern above names. It is a row only when no error pattern already
+			// explained the line: one line is one fault, not two.
+			if !matchedError {
+				if desc, ok := syslogDaemonFailure(lowered); ok {
+					handlePattern(patternInfo{category: mcError, description: desc})
+				}
+			}
 		})
 		if scanErr != nil {
 			fmt.Printf("Warning: failed to scan file %s: %v\n", logFile, scanErr)
