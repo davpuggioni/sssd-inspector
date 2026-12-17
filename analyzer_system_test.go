@@ -45,7 +45,7 @@ func TestAnalyzePermissions_SSSDConfTrailingMark(t *testing.T) {
 		t.Run(mark, func(t *testing.T) {
 			dir := setupMockDir(t, map[string]string{
 				"rpm.txt":  "sssd-2.10.2-150700.4.1.x86_64\n",
-				"sssd.txt": "-rw-r----- 1 root sssd 1024 Mar 10 10:00 sssd.conf" + mark + "\n",
+				"sssd.txt": "-rw-r-----" + mark + " 1 root sssd 1024 Mar 10 10:00 sssd.conf\n",
 			})
 			defer os.RemoveAll(dir)
 
@@ -55,6 +55,29 @@ func TestAnalyzePermissions_SSSDConfTrailingMark(t *testing.T) {
 
 			if containsString(report.Problems, "sssd.conf") {
 				t.Errorf("valid root:sssd 0640 with ls mark %q reported a problem: %v", mark, report.Problems)
+			}
+		})
+	}
+}
+
+// Test: trimming the ls mark must not hide a wrong mode: a world-readable
+// sssd.conf with a trailing '.', '+' or '?' still reports the error and names
+// the mode without the mark.
+func TestAnalyzePermissions_SSSDConfTrailingMarkWrongMode(t *testing.T) {
+	for _, mark := range []string{".", "+", "?"} {
+		t.Run(mark, func(t *testing.T) {
+			dir := setupMockDir(t, map[string]string{
+				"rpm.txt":  "sssd-2.10.2-150700.4.1.x86_64\n",
+				"sssd.txt": "-rw-r--r--" + mark + " 1 root sssd 1024 Mar 10 10:00 sssd.conf\n",
+			})
+			defer os.RemoveAll(dir)
+
+			var report ReportData
+			analyzePackages(dir, &report)
+			analyzeSSSDFilePermissions(dir, &report)
+
+			if !containsString(report.Problems, "sssd.conf has incorrect permissions '-rw-r--r--'") {
+				t.Errorf("wrong 0644 mode with ls mark %q did not report the error: %v", mark, report.Problems)
 			}
 		})
 	}
