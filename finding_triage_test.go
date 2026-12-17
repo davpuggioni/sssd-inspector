@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"sssd-inspector/constants"
 )
 
 // TestFindingCodeIsStable: the code ignores the line number, the severity and
@@ -104,7 +106,7 @@ func TestAttachNextStepsUsesRuleCatalogAndFallback(t *testing.T) {
 }
 
 // Every step must tell the reader what a healthy result looks like, and a
-// catalog command must be runnable as written (no placeholder is substituted).
+// catalog command may use only placeholders attachNextSteps knows.
 func TestEveryRemediationStepIsCompleteAndRunnable(t *testing.T) {
 	check := func(owner string, steps []RemediationStep) {
 		if len(steps) == 0 {
@@ -114,7 +116,11 @@ func TestEveryRemediationStepIsCompleteAndRunnable(t *testing.T) {
 			if step.Title == "" || step.Command == "" || step.Risk == "" || step.Expected == "" {
 				t.Errorf("%s step %d is incomplete: %+v", owner, i, step)
 			}
-			if strings.Contains(step.Command, "<") {
+			left := step.Command
+			for _, placeholder := range nextStepPlaceholders {
+				left = strings.ReplaceAll(left, placeholder, "")
+			}
+			if strings.ContainsAny(left, "<>") {
 				t.Errorf("%s step %d has a placeholder the tool cannot substitute: %s", owner, i, step.Command)
 			}
 		}
@@ -123,6 +129,81 @@ func TestEveryRemediationStepIsCompleteAndRunnable(t *testing.T) {
 		check(ruleID, steps)
 	}
 	check("generic", genericNextSteps)
+}
+
+// Report values fill the placeholders of a command: domain, realm and host.
+func TestAttachNextStepsSubstitutesReportValues(t *testing.T) {
+	r := &ReportData{
+		AdDomain:      "example.test",
+		KerberosRealm: "EXAMPLE.TEST",
+		Hostname:      "host.example.test",
+		ConfigFindings: []ConfigFinding{
+			{RuleID: "correlate:dns-search-mismatch"},
+			{RuleID: "correlate:krb5-realm-mismatch"},
+			{RuleID: "correlate:hostname-not-fqdn"},
+			{RuleID: "log:manual-id-mapping"},
+		},
+	}
+	attachNextSteps(r)
+
+	for i, want := range []string{
+		"resolvectl query example.test",
+		`kinit -V "$USER"@EXAMPLE.TEST`,
+		"getent hosts host.example.test",
+		`getent passwd "$USER"@example.test`,
+	} {
+		found := false
+		for _, step := range r.ConfigFindings[i].NextSteps {
+			if step.Command == want {
+				found = true
+			}
+			if strings.ContainsAny(step.Command, "<>") {
+				t.Errorf("finding %d kept a placeholder with data present: %s", i, step.Command)
+			}
+		}
+		if !found {
+			t.Errorf("finding %d has no command %q: %+v", i, want, r.ConfigFindings[i].NextSteps)
+		}
+	}
+}
+
+// When the report has no value, the placeholder stays in the command. The
+// resolver search domain substitutes <domain> when the AD domain is missing.
+func TestAttachNextStepsKeepsMissingPlaceholders(t *testing.T) {
+	r := &ReportData{
+		KerberosRealm: constants.StatusNotConfigured,
+		Hostname:      constants.StatusUnknown,
+		ConfigFindings: []ConfigFinding{
+			{RuleID: "correlate:dns-search-mismatch"},
+			{RuleID: "correlate:krb5-realm-mismatch"},
+			{RuleID: "correlate:hostname-not-fqdn"},
+		},
+	}
+	attachNextSteps(r)
+
+	all := ""
+	for _, f := range r.ConfigFindings {
+		for _, step := range f.NextSteps {
+			all += step.Command + "\n"
+		}
+	}
+	for _, want := range []string{"resolvectl query <domain>", "@<realm>", "getent hosts <hostname>"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("missing value did not keep %q in: %s", want, all)
+		}
+	}
+
+	r.SearchDomain = "corp.test"
+	attachNextSteps(r)
+	found := false
+	for _, step := range r.ConfigFindings[0].NextSteps {
+		if step.Command == "resolvectl query corp.test" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("search domain did not fill <domain>: %+v", r.ConfigFindings[0].NextSteps)
+	}
 }
 
 // TestReportPrintsFindingCodePriorityAndNextSteps pins the TXT, HTML and JSON

@@ -4,12 +4,20 @@
 // reading the diagnosis. They are deterministic suggestions, never executed by
 // the application, and ordered read-only first.
 //
-// The catalog holds only checks specific to a rule and runnable as written
-// (no host placeholder: this binary has no substitution pass). Everything else
-// falls back to genericNextSteps. Every step states the output that confirms
-// it: a command without an expected result is a suggestion to guess, not a
-// check.
+// The catalog holds only checks specific to a rule and runnable as written.
+// A command can name a value known only to the report with a placeholder
+// (<domain>, <realm>, <hostname>): attachNextSteps replaces it with the value
+// from the report and leaves the placeholder in place when the value is
+// missing. Everything else falls back to genericNextSteps. Every step states
+// the output that confirms it: a command without an expected result is a
+// suggestion to guess, not a check.
 package main
+
+import (
+	"strings"
+
+	"sssd-inspector/constants"
+)
 
 // remediationCatalog maps a rule id to its follow-up steps.
 var remediationCatalog = map[string][]RemediationStep{
@@ -29,6 +37,7 @@ var remediationCatalog = map[string][]RemediationStep{
 	},
 	"correlate:dns-search-mismatch": {
 		{Title: "Check the resolver search domain", Command: "resolvectl status", Risk: "read-only", Expected: "DNS Domain contains the AD domain"},
+		{Title: "Resolve the AD domain", Command: "resolvectl query <domain>", Risk: "read-only", Expected: "the AD domain resolves to a Domain Controller address"},
 	},
 	"correlate:krb5-clock-skew": {
 		{Title: "Compare the host clock", Command: "chronyc tracking", Risk: "read-only", Expected: "System time offset inside the KDC tolerance (5 minutes)"},
@@ -38,9 +47,11 @@ var remediationCatalog = map[string][]RemediationStep{
 	},
 	"correlate:krb5-realm-mismatch": {
 		{Title: "Show the Kerberos ticket", Command: "klist -e", Risk: "read-only", Expected: "the ticket realm equals the realm sssd.conf sets"},
+		{Title: "Request a ticket for the configured realm", Command: "kinit -V \"$USER\"@<realm>", Risk: "mutating", Expected: "kinit succeeds against the realm sssd.conf sets"},
 	},
 	"correlate:hostname-not-fqdn": {
 		{Title: "Check the host name", Command: "hostname -f", Risk: "read-only", Expected: "<host>.<domain>, not the short name"},
+		{Title: "Resolve the configured host name", Command: "getent hosts <hostname>", Risk: "read-only", Expected: "the host name resolves to its address"},
 	},
 	"log:case-sensitive-on-ad": {
 		{Title: "Show the case sensitivity option", Command: "grep -i '^case_sensitive' /etc/sssd/sssd.conf", Risk: "read-only", Expected: "case_sensitive = false, or not set"},
@@ -50,6 +61,7 @@ var remediationCatalog = map[string][]RemediationStep{
 	},
 	"log:manual-id-mapping": {
 		{Title: "Show the id mapping options", Command: "grep -E 'ldap_id_mapping|ldap_user_uid_number' /etc/sssd/sssd.conf", Risk: "read-only", Expected: "the mapping matches the directory attributes"},
+		{Title: "Resolve an account in the domain", Command: "getent passwd \"$USER\"@<domain>", Risk: "read-only", Expected: "the account resolves with the UID from the directory"},
 	},
 	"log:sssd-conf-permissions": {
 		{Title: "Show the owner, group and mode of sssd.conf", Command: "stat -c '%U:%G %a %n' /etc/sssd/sssd.conf", Risk: "read-only", Expected: "root:root with 600, or root:sssd with 640"},
@@ -84,18 +96,66 @@ var genericNextSteps = []RemediationStep{
 	{Title: "Inspect recent SSSD logs", Command: "journalctl -u sssd -b --no-pager", Risk: "read-only", Expected: "the newest SSSD lines for the time of the failure"},
 }
 
-// attachNextSteps fills NextSteps for findings that do not already have them.
-// A known rule wins; otherwise the finding still gets the generic checks.
+// nextStepPlaceholders lists the placeholders a catalog command can use, in
+// replacement order.
+var nextStepPlaceholders = []string{"<domain>", "<realm>", "<hostname>"}
+
+// nextStepValue returns a report value when it is usable in a command. Empty
+// strings and status sentinels are treated as missing, so the placeholder stays.
+func nextStepValue(value string) string {
+	value = strings.TrimSpace(value)
+	switch value {
+	case "", constants.StatusNotConfigured, constants.StatusUnknown, constants.RawLogModeNA:
+		return ""
+	}
+	if strings.ContainsAny(value, " \t\r\n") {
+		return ""
+	}
+	return value
+}
+
+// nextStepValues maps each placeholder to the value known in the report.
+// <domain> prefers the AD domain from sssd.conf and falls back to the resolver
+// search domain when the report has no AD domain.
+func nextStepValues(r ReportData) map[string]string {
+	domain := nextStepValue(r.AdDomain)
+	if domain == "" {
+		domain = nextStepValue(r.SearchDomain)
+	}
+	return map[string]string{
+		"<domain>":   domain,
+		"<realm>":    nextStepValue(r.KerberosRealm),
+		"<hostname>": nextStepValue(r.Hostname),
+	}
+}
+
+// fillNextSteps replaces the placeholders in a command with report values.
+// A placeholder with no known value stays in the command.
+func fillNextSteps(command string, values map[string]string) string {
+	for _, placeholder := range nextStepPlaceholders {
+		if value := values[placeholder]; value != "" {
+			command = strings.ReplaceAll(command, placeholder, value)
+		}
+	}
+	return command
+}
+
+// attachNextSteps fills NextSteps for findings that do not already have them
+// and substitutes the placeholders in every command with report values. A
+// known rule wins; otherwise the finding gets the generic checks.
 func attachNextSteps(report *ReportData) {
+	values := nextStepValues(*report)
 	for i := range report.ConfigFindings {
 		f := &report.ConfigFindings[i]
-		if len(f.NextSteps) > 0 {
-			continue
+		if len(f.NextSteps) == 0 {
+			if steps, ok := remediationCatalog[f.RuleID]; ok {
+				f.NextSteps = append([]RemediationStep(nil), steps...)
+			} else {
+				f.NextSteps = append([]RemediationStep(nil), genericNextSteps...)
+			}
 		}
-		if steps, ok := remediationCatalog[f.RuleID]; ok {
-			f.NextSteps = append([]RemediationStep(nil), steps...)
-			continue
+		for j := range f.NextSteps {
+			f.NextSteps[j].Command = fillNextSteps(f.NextSteps[j].Command, values)
 		}
-		f.NextSteps = append([]RemediationStep(nil), genericNextSteps...)
 	}
 }
