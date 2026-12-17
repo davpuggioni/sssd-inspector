@@ -101,15 +101,22 @@ var genericNextSteps = []RemediationStep{
 var nextStepPlaceholders = []string{"<domain>", "<realm>", "<hostname>"}
 
 // nextStepValue returns a report value when it is usable in a command. Empty
-// strings and status sentinels are treated as missing, so the placeholder stays.
+// strings, status sentinels and values with characters outside letters, digits,
+// dot and hyphen are treated as missing, so the placeholder stays and the
+// command cannot gain a shell metacharacter.
 func nextStepValue(value string) string {
 	value = strings.TrimSpace(value)
 	switch value {
 	case "", constants.StatusNotConfigured, constants.StatusUnknown, constants.RawLogModeNA:
 		return ""
 	}
-	if strings.ContainsAny(value, " \t\r\n") {
-		return ""
+	for i := 0; i < len(value); i++ {
+		c := value[i]
+		safe := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+			(c >= '0' && c <= '9') || c == '.' || c == '-'
+		if !safe {
+			return ""
+		}
 	}
 	return value
 }

@@ -167,6 +167,45 @@ func TestAttachNextStepsSubstitutesReportValues(t *testing.T) {
 	}
 }
 
+// A value with shell metacharacters must not reach a command: the placeholder
+// stays instead.
+func TestAttachNextStepsRejectsUnsafeShellValues(t *testing.T) {
+	r := &ReportData{
+		AdDomain:      "example.test; reboot",
+		KerberosRealm: "EXAMPLE.TEST$(whoami)",
+		Hostname:      "host.example.test&&id",
+		SearchDomain:  "corp.test`whoami`",
+		ConfigFindings: []ConfigFinding{
+			{RuleID: "correlate:dns-search-mismatch"},
+			{RuleID: "correlate:krb5-realm-mismatch"},
+			{RuleID: "correlate:hostname-not-fqdn"},
+			{RuleID: "log:manual-id-mapping"},
+		},
+	}
+	attachNextSteps(r)
+
+	for _, f := range r.ConfigFindings {
+		for _, step := range f.NextSteps {
+			for _, bad := range []string{"; reboot", "$(whoami)", "&&id", "`whoami`"} {
+				if strings.Contains(step.Command, bad) {
+					t.Errorf("%s command gained shell text %q: %s", f.RuleID, bad, step.Command)
+				}
+			}
+		}
+	}
+	all := ""
+	for _, f := range r.ConfigFindings {
+		for _, step := range f.NextSteps {
+			all += step.Command + "\n"
+		}
+	}
+	for _, want := range []string{"resolvectl query <domain>", "@<realm>", "getent hosts <hostname>"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("unsafe value did not keep %q in: %s", want, all)
+		}
+	}
+}
+
 // When the report has no value, the placeholder stays in the command. The
 // resolver search domain substitutes <domain> when the AD domain is missing.
 func TestAttachNextStepsKeepsMissingPlaceholders(t *testing.T) {
