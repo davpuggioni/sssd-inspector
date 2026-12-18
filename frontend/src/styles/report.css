@@ -953,11 +953,14 @@
 /* Dark-mode adjustments */
 .dark-mode .exec-score,
 .dark-mode .exec-headline,
+.dark-mode .first-step,
 .dark-mode .finding {
   background: #2b2b2b;
   color: #e0e0e0;
 }
 
+.dark-mode .first-step-priority,
+.dark-mode .first-step-risk,
 .dark-mode .finding .finding-meta { color: #aaa; }
 .dark-mode .exec-score .score-bar { background: #444; }
 

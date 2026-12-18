@@ -363,6 +363,34 @@ func TestAnonymizeReport_LeavesABareUserNameAlone(t *testing.T) {
 	}
 }
 
+// The top-of-report plan can be present before anonymization runs: it must be
+// scrubbed like the finding it was copied from.
+func TestAnonymizeReportScrubsFirstSteps(t *testing.T) {
+	report := ReportData{
+		AdDomain: "corp.internal",
+		FirstSteps: []PriorityStep{{
+			FindingID: "0123456789abcdef",
+			Message:   "lookup failed for host.corp.internal",
+			Title:     "Resolve corp.internal",
+			Command:   "resolvectl query corp.internal",
+			Risk:      "read-only",
+			Expected:  "corp.internal resolves",
+		}},
+	}
+	anonymizeReport(&report, "")
+	step := report.FirstSteps[0]
+	for _, bad := range []string{"corp.internal", "host.corp.internal"} {
+		for _, field := range []string{step.Message, step.Title, step.Command, step.Expected} {
+			if strings.Contains(field, bad) {
+				t.Errorf("first step leaks %q: %+v", bad, step)
+			}
+		}
+	}
+	if step.FindingID != "0123456789abcdef" {
+		t.Errorf("finding ID changed: %q", step.FindingID)
+	}
+}
+
 func TestAnonymizingTwiceChangesNothing(t *testing.T) {
 	report := ReportData{
 		AdDomain: "corp.internal",

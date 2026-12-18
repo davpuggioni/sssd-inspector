@@ -280,6 +280,101 @@ func TestRecordFirstStepsOrdersByPriorityWithIDAndRisk(t *testing.T) {
 	}
 }
 
+// With more than five findings, TXT, HTML and JSON all carry the same five
+// first steps in priority order.
+func TestFirstStepsStayConsistentAcrossFormats(t *testing.T) {
+	findings := []ConfigFinding{
+		{RuleID: "custom:six", FindingID: "id-six", Message: "finding six", Priority: 6, NextSteps: []RemediationStep{{Title: "step six", Command: "six", Risk: "read-only", Expected: "ok"}}},
+		{RuleID: "custom:one", FindingID: "id-one", Message: "finding one", Priority: 90, NextSteps: []RemediationStep{{Title: "step one", Command: "one", Risk: "read-only", Expected: "ok"}}},
+		{RuleID: "custom:four", FindingID: "id-four", Message: "finding four", Priority: 40, NextSteps: []RemediationStep{{Title: "step four", Command: "four", Risk: "read-only", Expected: "ok"}}},
+		{RuleID: "custom:two", FindingID: "id-two", Message: "finding two", Priority: 80, NextSteps: []RemediationStep{{Title: "step two", Command: "two", Risk: "mutating", Expected: "ok"}}},
+		{RuleID: "custom:five", FindingID: "id-five", Message: "finding five", Priority: 20, NextSteps: []RemediationStep{{Title: "step five", Command: "five", Risk: "read-only", Expected: "ok"}}},
+		{RuleID: "custom:three", FindingID: "id-three", Message: "finding three", Priority: 60, NextSteps: []RemediationStep{{Title: "step three", Command: "three", Risk: "read-only", Expected: "ok"}}},
+	}
+	r := ReportData{Timestamp: "2026-01-01 00:00:00", ConfigFindings: findings}
+	recordFirstSteps(&r)
+	want := []string{"id-one", "id-two", "id-three", "id-four", "id-five"}
+	if len(r.FirstSteps) != len(want) {
+		t.Fatalf("first steps = %d, want %d", len(r.FirstSteps), len(want))
+	}
+	for i, id := range want {
+		if r.FirstSteps[i].FindingID != id {
+			t.Errorf("step %d ID = %q, want %q", i, r.FirstSteps[i].FindingID, id)
+		}
+	}
+
+	text := buildTextReport(r)
+	start := strings.Index(text, "FIRST STEPS (BY PRIORITY)")
+	end := strings.Index(text, "ROOT-CAUSE BREAKDOWN")
+	if start < 0 || end < start {
+		t.Fatalf("TXT first-steps section missing")
+	}
+	textSection := text[start:end]
+	for i, id := range want {
+		if !strings.Contains(textSection, "["+id+"]") {
+			t.Errorf("TXT first steps missing %s", id)
+		}
+		if i > 0 && strings.Index(textSection, "["+want[i-1]+"]") > strings.Index(textSection, "["+id+"]") {
+			t.Errorf("TXT first steps are out of order at %s", id)
+		}
+	}
+	if strings.Contains(textSection, "id-six") {
+		t.Errorf("TXT first steps show more than %d entries", maxFirstSteps)
+	}
+
+	htmlPath := filepath.Join(t.TempDir(), "report.html")
+	if err := writeHTMLReportFile(r, htmlPath); err != nil {
+		t.Fatal(err)
+	}
+	htmlBytes, err := os.ReadFile(htmlPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(htmlBytes)
+	start = strings.Index(html, `id="first-steps"`)
+	if start < 0 {
+		t.Fatalf("HTML first-steps section missing")
+	}
+	end = strings.Index(html[start:], "</ol>")
+	if end < 0 {
+		t.Fatalf("HTML first-steps list is not closed")
+	}
+	htmlSection := html[start : start+end]
+	if got := strings.Count(htmlSection, `class="first-step-id"`); got != len(want) {
+		t.Errorf("HTML first steps = %d, want %d", got, len(want))
+	}
+	prev := -1
+	for _, id := range want {
+		pos := strings.Index(htmlSection, ">"+id+"</code>")
+		if pos < 0 || pos < prev {
+			t.Errorf("HTML first steps missing or out of order at %s", id)
+		}
+		prev = pos
+	}
+	if strings.Contains(htmlSection, "id-six") {
+		t.Error("HTML first steps show more than five entries")
+	}
+
+	data, err := buildJSONReport(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded struct {
+		FirstSteps []PriorityStep `json:"first_steps"`
+	}
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if len(decoded.FirstSteps) != len(want) {
+		t.Fatalf("JSON first steps = %d, want %d", len(decoded.FirstSteps), len(want))
+	}
+	for i, id := range want {
+		if decoded.FirstSteps[i].FindingID != id {
+			t.Errorf("JSON step %d ID = %q, want %q", i, decoded.FirstSteps[i].FindingID, id)
+		}
+	}
+}
+
 // TestReportPrintsFindingCodePriorityAndNextSteps pins the TXT, HTML and JSON
 // exports together, so no format drops what the ticket needs.
 func TestReportPrintsFindingIDPriorityAndNextSteps(t *testing.T) {

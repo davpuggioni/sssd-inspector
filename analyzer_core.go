@@ -975,6 +975,14 @@ func anonymizeReport(r *ReportData, dirPath string, extraTokens ...redactToken) 
 		r.ConfigFindings[i].SourceKey = maskString(r.ConfigFindings[i].SourceKey)
 		r.ConfigFindings[i].SourcePath = maskString(r.ConfigFindings[i].SourcePath)
 	}
+	// The top-of-report plan copies finding fields: scrub it too so a report
+	// anonymized after recordFirstSteps cannot leak through this shortcut.
+	for i := range r.FirstSteps {
+		r.FirstSteps[i].Message = maskString(r.FirstSteps[i].Message)
+		r.FirstSteps[i].Title = maskString(r.FirstSteps[i].Title)
+		r.FirstSteps[i].Command = maskString(r.FirstSteps[i].Command)
+		r.FirstSteps[i].Expected = maskString(r.FirstSteps[i].Expected)
+	}
 
 	// The Samba/winbind section names the realm, the workgroup and the idmap
 	// domains. They are identities like the rest, so they are scrubbed with the
