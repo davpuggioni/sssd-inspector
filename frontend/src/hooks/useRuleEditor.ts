@@ -38,6 +38,7 @@ export interface RuleEditorApi {
   docPath: string;
   docExists: boolean;
   docLoading: boolean;
+  docReadFailed: boolean;
   dirty: boolean;
   loadDocument: () => void;
   insertTemplate: () => void;
@@ -75,6 +76,7 @@ export function useRuleEditor(status: StatusApi, options: RuleEditorOptions): Ru
   const [docPath, setDocPath] = useState('');
   const [docExists, setDocExists] = useState(false);
   const [docLoading, setDocLoading] = useState(false);
+  const [docReadFailed, setDocReadFailed] = useState(false);
   const [validation, setValidation] = useState<RuleValidationResult | null>(null);
   const [validating, setValidating] = useState(false);
   const [saveResult, setSaveResult] = useState<DefinitionSaveResult | null>(null);
@@ -128,6 +130,8 @@ export function useRuleEditor(status: StatusApi, options: RuleEditorOptions): Ru
     const requestId = ++loadSeq.current;
     void (async () => {
       setDocLoading(true);
+      setValidating(false);
+      setSaving(false);
       setValidation(null);
       setSaveResult(null);
       try {
@@ -137,6 +141,7 @@ export function useRuleEditor(status: StatusApi, options: RuleEditorOptions): Ru
         if (requestId !== loadSeq.current) {
           return;
         }
+        setDocReadFailed(false);
         const key = draftKey(targetScope, kind);
         if (!keepDraft) {
           delete draftsRef.current[key];
@@ -154,6 +159,7 @@ export function useRuleEditor(status: StatusApi, options: RuleEditorOptions): Ru
         if (requestId !== loadSeq.current) {
           return;
         }
+        setDocReadFailed(true);
         show(`Cannot read the ${targetScope} ${fileName}: ${errorText(err)}`, 'error');
       } finally {
         if (requestId === loadSeq.current) {
@@ -180,12 +186,16 @@ export function useRuleEditor(status: StatusApi, options: RuleEditorOptions): Ru
   }, [docKind]);
 
   const validate = useCallback(() => {
+    const requestTarget = loadSeq.current;
     void (async () => {
       setValidating(true);
       try {
         const verdict = docKind === 'nextSteps'
           ? await backend.validateNextStepsYaml(content)
           : await backend.validateRuleYaml(content);
+        if (requestTarget !== loadSeq.current) {
+          return;
+        }
         setValidation(verdict);
         show(
           verdict.valid
@@ -194,20 +204,29 @@ export function useRuleEditor(status: StatusApi, options: RuleEditorOptions): Ru
           verdict.valid ? 'success' : 'warning',
         );
       } catch (err) {
+        if (requestTarget !== loadSeq.current) {
+          return;
+        }
         show(`Validation failed: ${errorText(err)}`, 'error');
       } finally {
-        setValidating(false);
+        if (requestTarget === loadSeq.current) {
+          setValidating(false);
+        }
       }
     })();
   }, [content, docKind, show]);
 
   const save = useCallback(() => {
+    const requestTarget = loadSeq.current;
     void (async () => {
       setSaving(true);
       try {
         const result = docKind === 'nextSteps'
           ? await backend.saveNextStepsYaml(content, scope)
           : await backend.saveRuleYaml(content, scope);
+        if (requestTarget !== loadSeq.current) {
+          return;
+        }
         setSaveResult(result);
         if (result.saved) {
           loadedRef.current = content;
@@ -220,9 +239,14 @@ export function useRuleEditor(status: StatusApi, options: RuleEditorOptions): Ru
           show('Save refused: the document is not valid — see the diagnostics.', 'warning');
         }
       } catch (err) {
+        if (requestTarget !== loadSeq.current) {
+          return;
+        }
         show(`Cannot save: ${errorText(err)}`, 'error');
       } finally {
-        setSaving(false);
+        if (requestTarget === loadSeq.current) {
+          setSaving(false);
+        }
       }
     })();
   }, [content, docKind, options, scope, show]);
@@ -237,6 +261,7 @@ export function useRuleEditor(status: StatusApi, options: RuleEditorOptions): Ru
     docPath,
     docExists,
     docLoading,
+    docReadFailed,
     dirty: content !== loadedRef.current,
     loadDocument,
     insertTemplate,

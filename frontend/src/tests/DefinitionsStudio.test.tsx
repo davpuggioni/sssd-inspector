@@ -449,11 +449,13 @@ describe('DefinitionsStudio — next steps editor', () => {
 
     const editor = screen.getByLabelText('next_steps.yaml') as HTMLTextAreaElement;
     expect(editor.value).toBe('');
+    expect(editor).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Validate' })).toBeDisabled();
 
     release();
     await waitFor(() => expect(editor.value).toBe('next_steps: []\n\n'));
+    expect(editor).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
   });
 
@@ -492,6 +494,104 @@ describe('DefinitionsStudio — next steps editor', () => {
     expect(screen.getByText(/Editing .*next_steps\.yaml/)).toBeInTheDocument();
   });
 
+  it('does not overwrite a document with text typed while it is loading', async () => {
+    let release!: () => void;
+    backend.readNextStepsYaml.mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => { release = resolve; });
+      return {
+        path: '/home/u/.sssd-inspector/next_steps.yaml',
+        scope: 'user',
+        exists: true,
+        bytes: 16,
+        content: 'next_steps: []\n\n',
+      };
+    });
+    const user = userEvent.setup();
+    await switchToNextSteps(user);
+    const editor = screen.getByLabelText('next_steps.yaml') as HTMLTextAreaElement;
+    expect(editor).toBeDisabled();
+
+    await user.type(editor, 'next_steps: typed');
+    expect(editor.value).toBe('');
+
+    release();
+    await waitFor(() => expect(editor.value).toBe('next_steps: []\n\n'));
+    expect(editor.value).toBe('next_steps: []\n\n');
+    expect(editor).toBeEnabled();
+  });
+
+  it('ignores a stale read rejection after switching document', async () => {
+    let rejectRules!: (error: Error) => void;
+    backend.readRuleYaml.mockImplementationOnce(() => new Promise((_, reject) => {
+      rejectRules = reject;
+    }));
+    backend.readNextStepsYaml.mockResolvedValueOnce({
+      path: '/home/u/.sssd-inspector/next_steps.yaml',
+      scope: 'user',
+      exists: true,
+      bytes: 16,
+      content: 'next_steps: []\n\n',
+    });
+    const user = userEvent.setup();
+    render(<Studio />);
+    await waitFor(() => expect(backend.readRuleYaml).toHaveBeenCalledWith('user'));
+
+    await user.click(screen.getByRole('radio', { name: /Next steps \(next_steps\.yaml\)/ }));
+    const editor = await screen.findByLabelText('next_steps.yaml') as HTMLTextAreaElement;
+    await waitFor(() => expect(editor.value).toBe('next_steps: []\n\n'));
+
+    await act(async () => { rejectRules(new Error('stale read failed')); });
+
+    expect(screen.queryByTestId('status-message')).toBeNull();
+    expect(screen.queryByText(/stale read failed/)).toBeNull();
+    expect(editor.value).toBe('next_steps: []\n\n');
+    expect(editor).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+  });
+
+  it('does not clear docLoading when a stale read settles before the current read', async () => {
+    let releaseRules!: () => void;
+    let releaseNextSteps!: () => void;
+    backend.readRuleYaml.mockImplementationOnce(() => new Promise((resolve) => {
+      releaseRules = () => resolve({
+        path: '/home/u/.sssd-inspector/rules.yaml',
+        scope: 'user',
+        exists: true,
+        bytes: 25,
+        content: 'rules:\n  - name: "stale"\n',
+      });
+    }));
+    backend.readNextStepsYaml.mockImplementationOnce(() => new Promise((resolve) => {
+      releaseNextSteps = () => resolve({
+        path: '/home/u/.sssd-inspector/next_steps.yaml',
+        scope: 'user',
+        exists: true,
+        bytes: 16,
+        content: 'next_steps: []\n\n',
+      });
+    }));
+    const user = userEvent.setup();
+    render(<Studio />);
+    await waitFor(() => expect(backend.readRuleYaml).toHaveBeenCalledWith('user'));
+
+    await user.click(screen.getByRole('radio', { name: /Next steps \(next_steps\.yaml\)/ }));
+    await waitFor(() => expect(backend.readNextStepsYaml).toHaveBeenCalledWith('user'));
+    const editor = screen.getByLabelText('next_steps.yaml') as HTMLTextAreaElement;
+    expect(screen.getByText('Loading the document…')).toBeInTheDocument();
+
+    await act(async () => { releaseRules(); });
+
+    expect(screen.getByText('Loading the document…')).toBeInTheDocument();
+    expect(editor).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Validate' })).toBeDisabled();
+
+    await act(async () => { releaseNextSteps(); });
+    await waitFor(() => expect(editor.value).toBe('next_steps: []\n\n'));
+    expect(editor).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+  });
+
   it('ignores a stale next_steps.yaml response after the scope changes', async () => {
     const staleDoc = {
       path: '/home/u/.sssd-inspector/next_steps.yaml',
@@ -524,6 +624,79 @@ describe('DefinitionsStudio — next steps editor', () => {
     expect(screen.getByText(/Editing \/etc\/sssd-inspector\/next_steps\.yaml/)).toBeInTheDocument();
   });
 
+  it('ignores a stale validation result after switching document', async () => {
+    let releaseValidation!: () => void;
+    backend.readNextStepsYaml.mockResolvedValueOnce({
+      path: '/home/u/.sssd-inspector/next_steps.yaml',
+      scope: 'user',
+      exists: true,
+      bytes: 16,
+      content: 'next_steps: []\n\n',
+    });
+    backend.validateRuleYaml.mockImplementationOnce(() => new Promise((resolve) => {
+      releaseValidation = () => resolve(makeValidation(false));
+    }));
+    const user = userEvent.setup();
+    render(<Studio />);
+    const rulesEditor = await screen.findByLabelText('rules.yaml') as HTMLTextAreaElement;
+    await waitFor(() => expect(rulesEditor.value).toBe('rules:\n  - name: "x"\n'));
+
+    await user.click(screen.getByRole('button', { name: 'Validate' }));
+    await waitFor(() => expect(backend.validateRuleYaml).toHaveBeenCalled());
+    await user.click(screen.getByRole('radio', { name: /Next steps \(next_steps\.yaml\)/ }));
+    const nextEditor = await screen.findByLabelText('next_steps.yaml') as HTMLTextAreaElement;
+    await waitFor(() => expect(nextEditor.value).toBe('next_steps: []\n\n'));
+
+    await act(async () => { releaseValidation(); });
+
+    expect(screen.queryByTestId('rule-verdict')).toBeNull();
+    expect(nextEditor.value).toBe('next_steps: []\n\n');
+  });
+
+  it('ignores a stale save result after switching scope', async () => {
+    const systemContent = 'rules:\n  - name: "system"\n';
+    backend.readRuleYaml
+      .mockResolvedValueOnce({
+        path: '/home/u/.sssd-inspector/rules.yaml',
+        scope: 'user',
+        exists: true,
+        bytes: 25,
+        content: 'rules:\n  - name: "user"\n',
+      })
+      .mockResolvedValueOnce({
+        path: '/etc/sssd-inspector/rules.yaml',
+        scope: 'system',
+        exists: true,
+        bytes: systemContent.length,
+        content: systemContent,
+      });
+    let releaseSave!: () => void;
+    backend.saveRuleYaml.mockImplementationOnce(() => new Promise((resolve) => {
+      releaseSave = () => resolve({
+        path: '/home/u/.sssd-inspector/rules.yaml',
+        scope: 'user',
+        saved: true,
+        bytes: 25,
+        validation: makeValidation(true),
+      });
+    }));
+    const user = userEvent.setup();
+    render(<Studio />);
+    const editor = await screen.findByLabelText('rules.yaml') as HTMLTextAreaElement;
+    await waitFor(() => expect(editor.value).toBe('rules:\n  - name: "user"\n'));
+
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(backend.saveRuleYaml).toHaveBeenCalled());
+    await user.click(screen.getByRole('radio', { name: /System/ }));
+    await waitFor(() => expect(editor.value).toBe(systemContent));
+
+    await act(async () => { releaseSave(); });
+
+    expect(screen.queryByTestId('save-result')).toBeNull();
+    expect(editor.value).toBe(systemContent);
+    expect(screen.getByText(/Editing \/etc\/sssd-inspector\/rules\.yaml/)).toBeInTheDocument();
+  });
+
   it('does not show an empty path when the new document cannot be read', async () => {
     backend.readNextStepsYaml.mockRejectedValueOnce(new Error('permission denied'));
     const user = userEvent.setup();
@@ -532,6 +705,66 @@ describe('DefinitionsStudio — next steps editor', () => {
     await waitFor(() => expect(screen.getByTestId('status-message')).toHaveTextContent('permission denied'));
     expect(screen.getByText(/No document loaded in the user scope — a save creates it/)).toBeInTheDocument();
     expect(screen.queryByText(/a save creates\s*$/)).toBeNull();
+  });
+
+  it('keeps Save and Validate disabled after a read error until a reload succeeds', async () => {
+    backend.readNextStepsYaml.mockRejectedValueOnce(new Error('permission denied'));
+    const user = userEvent.setup();
+    await switchToNextSteps(user);
+
+    await waitFor(() => expect(screen.getByTestId('status-message')).toHaveTextContent('permission denied'));
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Validate' })).toBeDisabled();
+
+    backend.readNextStepsYaml.mockResolvedValueOnce({
+      path: '/home/u/.sssd-inspector/next_steps.yaml',
+      scope: 'user',
+      exists: true,
+      bytes: 16,
+      content: 'next_steps: []\n\n',
+    });
+    await user.click(screen.getByRole('button', { name: 'Reload from disk' }));
+
+    await waitFor(() => {
+      const editor = screen.getByLabelText('next_steps.yaml') as HTMLTextAreaElement;
+      expect(editor.value).toBe('next_steps: []\n\n');
+    });
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Validate' })).toBeEnabled();
+  });
+
+  it('keeps Save and Validate disabled after a failed scope switch until a reload succeeds', async () => {
+    const systemContent = 'rules:\n  - name: "system"\n';
+    backend.readRuleYaml
+      .mockResolvedValueOnce({
+        path: '/home/u/.sssd-inspector/rules.yaml',
+        scope: 'user',
+        exists: true,
+        bytes: 25,
+        content: 'rules:\n  - name: "user"\n',
+      })
+      .mockRejectedValueOnce(new Error('permission denied'))
+      .mockResolvedValueOnce({
+        path: '/etc/sssd-inspector/rules.yaml',
+        scope: 'system',
+        exists: true,
+        bytes: systemContent.length,
+        content: systemContent,
+      });
+    const user = userEvent.setup();
+    render(<Studio />);
+    const editor = await screen.findByLabelText('rules.yaml') as HTMLTextAreaElement;
+    await waitFor(() => expect(editor.value).toBe('rules:\n  - name: "user"\n'));
+
+    await user.click(screen.getByRole('radio', { name: /System/ }));
+    await waitFor(() => expect(screen.getByTestId('status-message')).toHaveTextContent('permission denied'));
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Validate' })).toBeDisabled();
+
+    await user.click(screen.getByRole('button', { name: 'Reload from disk' }));
+    await waitFor(() => expect(editor.value).toBe(systemContent));
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Validate' })).toBeEnabled();
   });
 });
 
