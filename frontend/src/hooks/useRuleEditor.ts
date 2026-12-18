@@ -75,7 +75,7 @@ export function useRuleEditor(status: StatusApi, options: RuleEditorOptions): Ru
   const [scope, setScopeState] = useState<DefinitionScope>(SCOPE_USER);
   const [docPath, setDocPath] = useState('');
   const [docExists, setDocExists] = useState(false);
-  const [docLoading, setDocLoading] = useState(false);
+  const [docLoading, setDocLoading] = useState(true);
   const [docReadFailed, setDocReadFailed] = useState(false);
   const [validation, setValidation] = useState<RuleValidationResult | null>(null);
   const [validating, setValidating] = useState(false);

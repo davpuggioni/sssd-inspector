@@ -229,6 +229,31 @@ describe('DefinitionsStudio — inventory', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Reload' })).toBeEnabled());
   });
 
+  it('ignores a stale reload that resolves after a newer one', async () => {
+    const user = userEvent.setup();
+    render(<Studio />);
+    await screen.findByText('legacy-rc4');
+
+    let releaseStale!: () => void;
+    backend.listDefinitions
+      .mockImplementationOnce(() => new Promise((resolve) => {
+        releaseStale = () => resolve(makeInventory({ user_root: '/stale-root' }));
+      }))
+      .mockResolvedValueOnce(makeInventory({ user_root: '/fresh-root' }));
+
+    await user.click(screen.getByRole('button', { name: 'Reload' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Reloading…' })).toBeDisabled());
+
+    // Saving triggers a second reload while the manual one is still pending.
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('/fresh-root')).toBeInTheDocument();
+
+    await act(async () => { releaseStale(); });
+
+    expect(screen.getByText('/fresh-root')).toBeInTheDocument();
+    expect(screen.queryByText('/stale-root')).toBeNull();
+  });
+
   it('keeps the previous inventory visible when a reload fails', async () => {
     const user = userEvent.setup();
     render(<Studio />);
@@ -245,6 +270,30 @@ describe('DefinitionsStudio — inventory', () => {
 });
 
 describe('DefinitionsStudio — rule editor', () => {
+  it('keeps Save and Validate disabled before the initial read finishes', async () => {
+    let release!: () => void;
+    backend.readRuleYaml.mockImplementationOnce(() => new Promise((resolve) => {
+      release = () => resolve({
+        path: '/home/u/.sssd-inspector/rules.yaml',
+        scope: 'user',
+        exists: true,
+        bytes: 10,
+        content: 'rules:\n  - name: "x"\n',
+      });
+    }));
+    render(<Studio />);
+
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Validate' })).toBeDisabled();
+    expect(screen.getByLabelText('rules.yaml')).toBeDisabled();
+    expect(screen.getByText('Loading the document…')).toBeInTheDocument();
+
+    await waitFor(() => expect(backend.readRuleYaml).toHaveBeenCalledWith('user'));
+    await act(async () => { release(); });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled());
+    expect(screen.getByRole('button', { name: 'Validate' })).toBeEnabled();
+  });
+
   it('loads the current document of the selected scope', async () => {
     render(<Studio />);
     await waitFor(() => expect(backend.readRuleYaml).toHaveBeenCalledWith('user'));
@@ -731,6 +780,29 @@ describe('DefinitionsStudio — next steps editor', () => {
     });
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Validate' })).toBeEnabled();
+  });
+
+  it('keeps the editor disabled after a read error until a reload succeeds', async () => {
+    backend.readNextStepsYaml.mockRejectedValueOnce(new Error('permission denied'));
+    const user = userEvent.setup();
+    await switchToNextSteps(user);
+
+    await waitFor(() => expect(screen.getByTestId('status-message')).toHaveTextContent('permission denied'));
+    const editor = screen.getByLabelText('next_steps.yaml') as HTMLTextAreaElement;
+    expect(editor).toBeDisabled();
+    await user.type(editor, 'typed after error');
+    expect(editor.value).toBe('');
+
+    backend.readNextStepsYaml.mockResolvedValueOnce({
+      path: '/home/u/.sssd-inspector/next_steps.yaml',
+      scope: 'user',
+      exists: true,
+      bytes: 16,
+      content: 'next_steps: []\n\n',
+    });
+    await user.click(screen.getByRole('button', { name: 'Reload from disk' }));
+    await waitFor(() => expect(editor.value).toBe('next_steps: []\n\n'));
+    expect(editor).toBeEnabled();
   });
 
   it('keeps Save and Validate disabled after a failed scope switch until a reload succeeds', async () => {

@@ -1,7 +1,7 @@
 // useDefinitionsInventory — loads the discovery inventory and the catalog
 // description, owns the "open the definitions folder" affordance, and installs
 // a catalog override.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import * as backend from '../api/backend';
 import type {
   CatalogInfo,
@@ -37,21 +37,31 @@ export function useDefinitionsInventory(status: StatusApi): DefinitionsInventory
   const [loadError, setLoadError] = useState<string | null>(null);
   const [installing, setInstalling] = useState(false);
   const [lastInstall, setLastInstall] = useState<DefinitionSaveResult | null>(null);
+  const reloadSeq = useRef(0);
 
   const reload = useCallback(() => {
+    const requestId = ++reloadSeq.current;
     void (async () => {
       setLoading(true);
       setLoadError(null);
       try {
         const [inv, cat] = await Promise.all([backend.listDefinitions(), backend.getCatalogInfo()]);
+        if (requestId !== reloadSeq.current) {
+          return;
+        }
         setInventory(inv);
         setCatalog(cat);
       } catch (err) {
+        if (requestId !== reloadSeq.current) {
+          return;
+        }
         const message = errorText(err);
         setLoadError(message);
         show(`Cannot list definitions: ${message}`, 'error');
       } finally {
-        setLoading(false);
+        if (requestId === reloadSeq.current) {
+          setLoading(false);
+        }
       }
     })();
   }, [show]);

@@ -129,7 +129,7 @@ export function RuleEditorPanel({ editor }: RuleEditorPanelProps) {
           id="definitionEditor"
           className="studio-editor"
           spellCheck={false}
-          disabled={docLoading}
+          disabled={docLoading || docReadFailed}
           value={content}
           placeholder={docKind === 'nextSteps'
             ? 'next_steps:\n  - rule_id: "my-rule"\n    steps:\n      - title: "…"\n        command: "…"\n        risk: "read-only"\n        expected: "…"\n'
