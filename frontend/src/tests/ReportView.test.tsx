@@ -71,6 +71,11 @@ describe('ReportView', () => {
     expect(firstTarget).toHaveTextContent('First finding');
     expect(secondTarget).not.toBeNull();
     expect(secondTarget).toHaveTextContent('Second finding');
+
+    const section = firstTarget.closest('details') as HTMLDetailsElement;
+    section.open = false;
+    fireEvent.click(firstLink);
+    expect(section.open).toBe(true);
   });
 
   it('copies a first-step command with the copy button', async () => {
