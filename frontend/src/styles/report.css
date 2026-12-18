@@ -1358,10 +1358,6 @@
 	color: inherit;
 }
 
-.dark-mode .report-wrapper .comparison-path-label {
-	color: #e0e0e0;
-}
-
 .dark-mode .comparison-severity-critical { color: #ff8a80; background: rgba(255, 138, 128, 0.16); }
 .dark-mode .comparison-severity-error { color: #ff9e80; background: rgba(255, 158, 128, 0.16); }
 .dark-mode .comparison-severity-warning { color: #ffd54f; background: rgba(255, 213, 79, 0.14); }
