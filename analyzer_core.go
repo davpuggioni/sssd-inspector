@@ -355,6 +355,7 @@ func finalizeReport(r *ReportData, dirPath string, anonymize bool, progressFunc 
 	// the summary and the first row of the list cannot disagree.
 	assignFindingIDs(r)
 	recordTopPriority(r)
+	recordFirstSteps(r)
 }
 
 // redactToken is an identity value harvested from evidence (raw SSSD logs)

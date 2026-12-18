@@ -245,6 +245,41 @@ func TestAttachNextStepsKeepsMissingPlaceholders(t *testing.T) {
 	}
 }
 
+// recordFirstSteps keeps one first step per finding, orders them by finding
+// priority and caps the list, with finding ID and risk on every entry.
+func TestRecordFirstStepsOrdersByPriorityWithIDAndRisk(t *testing.T) {
+	newFinding := func(id string, priority int, risk string) ConfigFinding {
+		return ConfigFinding{
+			FindingID: id,
+			Message:   "finding " + id,
+			Priority:  priority,
+			NextSteps: []RemediationStep{
+				{Title: "first " + id, Command: "cmd1", Risk: risk, Expected: "ok"},
+				{Title: "second " + id, Command: "cmd2", Risk: "mutating"},
+			},
+		}
+	}
+	r := &ReportData{ConfigFindings: []ConfigFinding{
+		newFinding("low", 20, "read-only"),
+		newFinding("top", 90, "read-only"),
+		newFinding("mid", 60, "mutating"),
+		newFinding("fourth", 50, "read-only"),
+		newFinding("fifth", 40, "read-only"),
+		newFinding("sixth", 10, "read-only"),
+	}}
+	recordFirstSteps(r)
+	if len(r.FirstSteps) != maxFirstSteps {
+		t.Fatalf("first steps = %d, want cap %d", len(r.FirstSteps), maxFirstSteps)
+	}
+	wantOrder := []string{"top", "mid", "fourth", "fifth", "low"}
+	for i, want := range wantOrder {
+		got := r.FirstSteps[i]
+		if got.FindingID != want || got.Priority == 0 || got.Risk == "" || !strings.HasPrefix(got.Title, "first ") {
+			t.Errorf("step %d = %+v, want finding %q with its first step, ID and risk", i, got, want)
+		}
+	}
+}
+
 // TestReportPrintsFindingCodePriorityAndNextSteps pins the TXT, HTML and JSON
 // exports together, so no format drops what the ticket needs.
 func TestReportPrintsFindingIDPriorityAndNextSteps(t *testing.T) {
@@ -274,6 +309,15 @@ func TestReportPrintsFindingIDPriorityAndNextSteps(t *testing.T) {
 				Expected: "root:root with 600, or root:sssd with 640",
 			}},
 		}},
+		FirstSteps: []PriorityStep{{
+			FindingID: "0123456789abcdef",
+			Message:   "SSSD cannot read /etc/sssd/sssd.conf",
+			Priority:  84,
+			Title:     "Show the owner, group and mode of sssd.conf",
+			Command:   "stat -c '%U:%G %a %n' /etc/sssd/sssd.conf",
+			Risk:      "read-only",
+			Expected:  "root:root with 600, or root:sssd with 640",
+		}},
 	}
 
 	text := buildTextReport(r)
@@ -284,6 +328,9 @@ func TestReportPrintsFindingIDPriorityAndNextSteps(t *testing.T) {
 		"Next steps:",
 		"stat -c '%U:%G %a %n' /etc/sssd/sssd.conf",
 		"Expected: root:root with 600, or root:sssd with 640",
+		"FIRST STEPS (BY PRIORITY)",
+		"[0123456789abcdef] SSSD cannot read /etc/sssd/sssd.conf (priority 84)",
+		"(read-only)",
 		"Top Priority:        SSSD cannot read /etc/sssd/sssd.conf (priority 84)",
 	} {
 		if !strings.Contains(text, want) {
@@ -305,6 +352,9 @@ func TestReportPrintsFindingIDPriorityAndNextSteps(t *testing.T) {
 		"ID: <code>0123456789abcdef</code>",
 		"Next steps",
 		"Expected: root:root with 600, or root:sssd with 640",
+		"First Steps (by priority)",
+		`<code class="first-step-id">0123456789abcdef</code>`,
+		"(read-only)",
 		"Top Priority:</strong> SSSD cannot read /etc/sssd/sssd.conf (priority 84)",
 	} {
 		if !strings.Contains(html, want) {
@@ -337,6 +387,16 @@ func TestReportPrintsFindingIDPriorityAndNextSteps(t *testing.T) {
 	}
 	if decoded.Summary.TopPriority == "" || decoded.Summary.TopPriorityScore != 84 {
 		t.Errorf("JSON summary lost top priority: %+v", decoded.Summary)
+	}
+	var decodedSteps struct {
+		FirstSteps []PriorityStep `json:"first_steps"`
+	}
+	if err := json.Unmarshal(data, &decodedSteps); err != nil {
+		t.Fatal(err)
+	}
+	if len(decodedSteps.FirstSteps) != 1 || decodedSteps.FirstSteps[0].FindingID != "0123456789abcdef" ||
+		decodedSteps.FirstSteps[0].Risk != "read-only" {
+		t.Errorf("JSON lost first_steps ID or risk: %+v", decodedSteps.FirstSteps)
 	}
 }
 

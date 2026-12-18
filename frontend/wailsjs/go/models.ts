@@ -514,6 +514,30 @@ export namespace main {
 	        this.examples = source["examples"];
 	    }
 	}
+	export class PriorityStep {
+	    finding_id: string;
+	    message?: string;
+	    priority: number;
+	    title: string;
+	    command: string;
+	    risk: string;
+	    expected?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PriorityStep(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.finding_id = source["finding_id"];
+	        this.message = source["message"];
+	        this.priority = source["priority"];
+	        this.title = source["title"];
+	        this.command = source["command"];
+	        this.risk = source["risk"];
+	        this.expected = source["expected"];
+	    }
+	}
 	export class RemediationStep {
 	    title: string;
 	    command: string;
@@ -566,9 +590,27 @@ export namespace main {
 	        this.confidence = source["confidence"];
 	        this.doc_ref = source["doc_ref"];
 	        this.doc_version = source["doc_version"];
-	        this.next_steps = source["next_steps"];
+	        this.next_steps = this.convertValues(source["next_steps"], RemediationStep);
 	        this.priority = source["priority"];
 	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class ExecutiveSummary {
 	    health_score: number;
@@ -638,6 +680,7 @@ export namespace main {
 	    ad_domain: string;
 	    hostname: string;
 	    config_findings?: ConfigFinding[];
+	    first_steps?: PriorityStep[];
 	    catalog_provenance?: string;
 	    diagnostics?: Diagnostic[];
 	    sssd_log_errors?: SSSDLogError[];
@@ -693,6 +736,7 @@ export namespace main {
 	        this.ad_domain = source["ad_domain"];
 	        this.hostname = source["hostname"];
 	        this.config_findings = this.convertValues(source["config_findings"], ConfigFinding);
+	        this.first_steps = this.convertValues(source["first_steps"], PriorityStep);
 	        this.catalog_provenance = source["catalog_provenance"];
 	        this.diagnostics = this.convertValues(source["diagnostics"], Diagnostic);
 	        this.sssd_log_errors = this.convertValues(source["sssd_log_errors"], SSSDLogError);
@@ -976,6 +1020,8 @@ export namespace main {
 		    return a;
 		}
 	}
+	
+	
 	
 	
 	

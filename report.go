@@ -45,6 +45,16 @@ func buildTextReport(report ReportData) string {
 	}
 	sb.WriteString(strings.Repeat("-", 60) + "\n")
 
+	if steps := firstStepsLines(report); len(steps) > 0 {
+		sb.WriteString(strings.Repeat("=", 60) + "\n")
+		sb.WriteString("             FIRST STEPS (BY PRIORITY)\n")
+		sb.WriteString(strings.Repeat("=", 60) + "\n")
+		for _, line := range steps {
+			sb.WriteString(line + "\n")
+		}
+		sb.WriteString(strings.Repeat("-", 60) + "\n")
+	}
+
 	// Root-cause breakdown (P4a): group config + log signals per coarse cause.
 	sb.WriteString("             ROOT-CAUSE BREAKDOWN (GROUPED)\n")
 	sb.WriteString(strings.Repeat("-", 60) + "\n")

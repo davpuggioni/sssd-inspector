@@ -79,6 +79,13 @@
 	.count-warning { background: #d39e00; }
 	.count-info { background: #17a2b8; }
 
+	/* Unified top-of-report first steps */
+	.first-steps { margin: 8px 0 20px 0; padding-left: 24px; max-width: 900px; }
+	.first-steps li { margin-bottom: 10px; padding: 8px 10px; background: #fff; border-left: 4px solid #0056b3; border-radius: 4px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+	.first-step-id { font-size: 0.85em; }
+	.first-step-priority { color: #666; font-size: 0.85em; }
+	.first-step-risk { color: #666; font-size: 0.9em; }
+
 	/* Findings with provenance drill-down */
 	.finding { margin-bottom: 12px; padding: 10px 12px; border-left: 5px solid #888; background: #fff; border-radius: 4px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
 	.finding.critical { border-left-color: #b71c1c; }
@@ -111,6 +118,7 @@
 		<strong>Contents</strong>
 		<ul>
 			<li><a href="#triage">Triage</a></li>
+			{{if .FirstSteps}}<li><a href="#first-steps">First Steps ({{len .FirstSteps}})</a></li>{{end}}
 			{{if $rows}}<li><a href="#incidents">Root-Cause Incidents ({{len $rows}})</a></li>{{end}}
 			<li><a href="#findings">Findings &amp; Problems</a></li>
 			{{if .Diagnostics}}<li><a href="#definitions">Definition Problems ({{len .Diagnostics}})</a></li>{{end}}
@@ -141,6 +149,19 @@
 			{{end}}
 		</div>
 	</div>
+
+	{{if .FirstSteps}}
+	<h2 id="first-steps" style="color:#0056b3; border-bottom-color:#0056b3;">First Steps (by priority)</h2>
+	<ol class="first-steps">
+		{{range .FirstSteps}}
+		<li>
+			<div class="first-step-head"><code class="first-step-id">{{.FindingID}}</code> {{.Message}} <span class="first-step-priority">Priority: {{.Priority}}</span></div>
+			<div class="first-step-action">{{.Title}}: <code>{{.Command}}</code> <span class="first-step-risk">({{.Risk}})</span></div>
+			{{if .Expected}}<div class="ad-meta">Expected: {{.Expected}}</div>{{end}}
+		</li>
+		{{end}}
+	</ol>
+	{{end}}
 
 	{{if $rows}}
 	<h2 id="incidents">Root-Cause Incidents</h2>

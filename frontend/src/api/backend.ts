@@ -42,6 +42,7 @@ export type ComparisonReport = main.ComparisonReport;
 export type SessionState = main.SessionState;
 export type ExecutiveSummary = main.ExecutiveSummary;
 export type ConfigFinding = main.ConfigFinding;
+export type PriorityStep = main.PriorityStep;
 export type SSSDLogError = main.SSSDLogError;
 export type TimelineEvent = main.TimelineEvent;
 export type TIDArticle = main.TIDArticle;

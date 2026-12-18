@@ -138,6 +138,19 @@ type ExecutiveSummary struct {
 	TopPriorityScore int    `json:"top_priority_score,omitempty"`
 }
 
+// PriorityStep is one follow-up command in the top-of-report plan. It carries
+// the finding ID, the finding priority and the step risk, so the reader sees
+// what to run first and how safe it is without scrolling through the findings.
+type PriorityStep struct {
+	FindingID string `json:"finding_id"`
+	Message   string `json:"message,omitempty"`
+	Priority  int    `json:"priority"`
+	Title     string `json:"title"`
+	Command   string `json:"command"`
+	Risk      string `json:"risk"`
+	Expected  string `json:"expected,omitempty"`
+}
+
 // ReportData holds the results of our analysis
 type ReportData struct {
 	AppVersion    string `json:"app_version"`
@@ -187,6 +200,10 @@ type ReportData struct {
 
 	// Structured, provenance-aware configuration findings (AD validator + correlation)
 	ConfigFindings []ConfigFinding `json:"config_findings,omitempty"`
+
+	// FirstSteps is the unified top-of-report plan: the first next step of the
+	// highest-priority findings, ordered by priority, with finding ID and risk.
+	FirstSteps []PriorityStep `json:"first_steps,omitempty"`
 
 	// CatalogProvenance records which offline SSSD option catalog validated
 	// sssd.conf, so the report always states the documentation release its

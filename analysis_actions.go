@@ -14,6 +14,8 @@
 package main
 
 import (
+	"fmt"
+	"sort"
 	"strings"
 
 	"sssd-inspector/constants"
@@ -145,6 +147,55 @@ func fillNextSteps(command string, values map[string]string) string {
 		}
 	}
 	return command
+}
+
+// maxFirstSteps bounds the top-of-report plan: one first step from each of the
+// highest-priority findings.
+const maxFirstSteps = 5
+
+// recordFirstSteps builds the unified summary at the top of the report: the
+// first next step of the highest-priority findings, ordered by finding
+// priority. It runs after anonymization, ID assignment and prioritization, so
+// the copied text is already scrubbed and every entry carries its finding ID.
+func recordFirstSteps(r *ReportData) {
+	r.FirstSteps = nil
+	order := append([]ConfigFinding(nil), r.ConfigFindings...)
+	sort.SliceStable(order, func(i, j int) bool { return order[i].Priority > order[j].Priority })
+	for _, f := range order {
+		if len(f.NextSteps) == 0 {
+			continue
+		}
+		step := f.NextSteps[0]
+		r.FirstSteps = append(r.FirstSteps, PriorityStep{
+			FindingID: f.FindingID,
+			Message:   f.Message,
+			Priority:  f.Priority,
+			Title:     step.Title,
+			Command:   step.Command,
+			Risk:      step.Risk,
+			Expected:  step.Expected,
+		})
+		if len(r.FirstSteps) == maxFirstSteps {
+			break
+		}
+	}
+}
+
+// firstStepsLines renders the top-of-report plan for the plain-text report.
+func firstStepsLines(r ReportData) []string {
+	var lines []string
+	for i, step := range r.FirstSteps {
+		id := step.FindingID
+		if id == "" {
+			id = "n/a"
+		}
+		lines = append(lines, fmt.Sprintf(" %d. [%s] %s (priority %d)", i+1, id, step.Message, step.Priority))
+		lines = append(lines, fmt.Sprintf("    %s: %s (%s)", step.Title, step.Command, step.Risk))
+		if step.Expected != "" {
+			lines = append(lines, fmt.Sprintf("    Expected: %s", step.Expected))
+		}
+	}
+	return lines
 }
 
 // attachNextSteps fills NextSteps for findings that do not already have them

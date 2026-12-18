@@ -891,6 +891,42 @@
 .count-info { background: #17a2b8; }
 
 /* ==========================================================================
+   Unified top-of-report first steps
+   ========================================================================== */
+
+.first-steps {
+  margin: 20px 0;
+}
+
+.first-steps-title {
+  margin-top: 0;
+}
+
+.first-steps-list {
+  margin: 8px 0 0 0;
+  padding-left: 24px;
+}
+
+.first-step {
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  background: #fff;
+  border-left: 4px solid #0056b3;
+  border-radius: 4px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.first-step-id {
+  font-size: 0.85em;
+}
+
+.first-step-priority,
+.first-step-risk {
+  color: #666;
+  font-size: 0.85em;
+}
+
+/* ==========================================================================
    Configuration findings with provenance drill-down
    ========================================================================== */
 

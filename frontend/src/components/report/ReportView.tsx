@@ -8,6 +8,7 @@ import { ConfigFindingsList } from './ConfigFindingsList';
 import { CorrelationGraphSection } from './CorrelationGraphSection';
 import { DiagnosticsList } from './DiagnosticsList';
 import { ExecSummary } from './ExecSummary';
+import { FirstStepsSummary } from './FirstStepsSummary';
 import { KbArticlesList } from './KbArticlesList';
 import { KbSuggestionsList } from './KbSuggestionsList';
 import { LogErrorsList } from './LogErrorsList';
@@ -45,12 +46,15 @@ export function ReportView({ report }: ReportViewProps) {
   const macDenials = listOf(report.mac_denial_examples);
   const timeline = listOf(report.timeline);
   const matchedTids = listOf(report.matched_tids);
+  const firstSteps = listOf(report.first_steps);
 
   return (
     <>
       <h1>Analysis Report</h1>
 
       <ExecSummary summary={report.summary ?? {}} />
+
+      <FirstStepsSummary steps={firstSteps} />
 
       <div className="report-meta">
         <strong>Analysis Date:</strong> {report.timestamp}

@@ -15,6 +15,44 @@ describe('ReportView', () => {
     expect(screen.getByText(/Log Patterns: 4/)).toBeInTheDocument();
   });
 
+  it('shows the unified first-steps summary with finding ID, priority and risk', () => {
+    const first_steps = [
+      {
+        finding_id: '0123456789abcdef',
+        message: 'SSSD cannot read /etc/sssd/sssd.conf',
+        priority: 84,
+        title: 'Show the owner of sssd.conf',
+        command: "stat -c '%U:%G %a %n' /etc/sssd/sssd.conf",
+        risk: 'read-only',
+        expected: 'root:root with 600',
+      },
+      {
+        finding_id: 'fedcba9876543210',
+        message: 'KDC clock skew',
+        priority: 60,
+        title: 'Check the host clock',
+        command: 'chronyc tracking',
+        risk: 'mutating',
+      },
+    ];
+    const { container } = render(<ReportView report={makeReport({ first_steps })} />);
+    const summary = container.querySelector('.first-steps');
+    expect(summary).not.toBeNull();
+    const items = summary?.querySelectorAll('.first-step') ?? [];
+    expect(items).toHaveLength(2);
+    expect(items[0].textContent).toContain('0123456789abcdef');
+    expect(items[0].textContent).toContain('Priority: 84');
+    expect(items[0].textContent).toContain('(read-only)');
+    expect(items[0].textContent).toContain('Expected: root:root with 600');
+    expect(items[1].textContent).toContain('fedcba9876543210');
+    expect(items[1].textContent).toContain('(mutating)');
+  });
+
+  it('omits the first-steps summary when the report has none', () => {
+    const { container } = render(<ReportView report={makeReport()} />);
+    expect(container.querySelector('.first-steps')).toBeNull();
+  });
+
   it('shows the top-priority finding with its priority', () => {
     const summary = { ...makeReport().summary, top_priority: 'RC4 enctype present', top_priority_score: 84 };
     render(<ReportView report={makeReport({ summary })} />);

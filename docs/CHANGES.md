@@ -1,5 +1,17 @@
 # Implementation Summary
 
+## 2026-12-18 — First-steps summary at the top of the report
+
+* **Unified first-steps summary.** The top of the TXT report, the HTML report
+  and the window now show one list of the first next step of the
+  highest-priority findings, ordered by finding priority and capped at five.
+  Each entry carries the finding ID, the finding message, the priority, the
+  step command, the risk and the expected output. JSON exports carry the same
+  list as `first_steps`.
+* **Built after anonymization and ID assignment.** The list is filled in the
+  shared finalization step, so its text is already scrubbed and every entry
+  carries the same finding ID as the findings section.
+
 ## 2026-12-18 — Next-step catalog from YAML
 
 * **`next_steps.yaml` extends the next-step catalog.** The file is discovered
