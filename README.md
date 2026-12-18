@@ -32,6 +32,14 @@
   outlines the target finding; the HTML report links to the finding anchor.
 - **More log coverage**: SLES `warn.txt`, gssproxy and KCM failures, and fatal
   SSSD startup lines now produce findings and timeline events.
+- **Safer Studio reads and reloads**: the rules editor stays disabled while the
+  document loads and after a read failure until a reload succeeds. An older
+  inventory reload that finishes late cannot overwrite a newer result.
+- **IPv6 DNS connectivity**: resolver connectivity lines now report the status
+  of IPv6 nameservers, not only IPv4 addresses.
+- **Anonymized compare paths**: `-compare -anonymize` and the GUI diff TXT
+  export replace both input paths with `archive`, so a case path cannot leak a
+  customer or user name.
 
 ### License
 
@@ -42,7 +50,7 @@ The license note is also printed at the bottom of every generated report.
 ### Correlation Graph & Diff Mode (Phase 4)
 - **Interactive SVG force-directed graph** — entities (domain/realm/hostname/DNS) → findings → evidence, rendered client-side with zero external dependencies
 - **Hover/click interactivity** — highlight connected nodes, drill-down panel with source path + line + evidence, severity filters, draggable nodes
-- **Diff mode (`-compare`)** — differential analysis between two supportconfigs (`-compare A:B` in the terminal, the **Compare** mode in the window; the CLI separates the paths with `:`): common findings, only-in-A, only-in-B, health-score delta; prints to stdout and optionally writes `compare_report.json` (with `-json`). In the window, new findings show severity, priority and the first command, ordered by urgency, with a Copy button
+- **Diff mode (`-compare`)** — differential analysis between two supportconfigs (`-compare A:B` in the terminal, the **Compare** mode in the window; the CLI separates the paths with `:`): common findings, only-in-A, only-in-B, health-score delta; prints to stdout and optionally writes `compare_report.json` (with `-json`). An anonymized diff replaces the input paths with `archive` in the text output. In the window, new findings show severity, priority and the first command, ordered by urgency, with a Copy button
 - **PII-safe** — graph labels, values, and evidence are anonymized alongside the rest of the report
 
 ### Executive Summary & Scoring (Phase 3+)
@@ -454,7 +462,7 @@ wails build -platform linux/amd64 -tags webkit2_41 -ldflags "-w -s" -clean 2>&1
 4. **Configure options** — Check "Anonymize PII" if you need to redact sensitive information
 5. **Start analysis** — Click "Analyze" (or `Ctrl+Enter`) and watch the progress bar fill in real-time
 6. **Review results** — Browse through the First Steps summary, system info, problems, warnings, error details, timeline, KB articles (each with the log lines that matched) and the correlation graph. First Steps finding IDs link to their findings, and next-step commands have a Copy button. In raw-log mode the system fields report "N/A (raw log mode)": there is no supportconfig to read them from
-7. **Export** — Click "Export PDF" (print-ready via browser dialog), "Export TXT", "Export HTML" (the same standalone file the CLI writes with `-html`) or "Export JSON" for the report file. In **Compare** mode the diff has its own exports: "Export diff JSON" (the same `compare_report.json` the CLI writes with `-compare -json`) and "Export diff TXT" (the text the CLI prints to stdout)
+7. **Export** — Click "Export PDF" (print-ready via browser dialog), "Export TXT", "Export HTML" (the same standalone file the CLI writes with `-html`) or "Export JSON" for the report file. In **Compare** mode the diff has its own exports: "Export diff JSON" (the same `compare_report.json` the CLI writes with `-compare -json`) and "Export diff TXT" (the text the CLI prints to stdout; an anonymized diff replaces both input paths with `archive`)
 8. **Resume later** — an anonymized analysis is remembered on disk (`~/.config/sssd-inspector/last-analysis.json`), so restarting the application reopens the last report; a report analyzed without "Anonymize PII" is never written there
 
 ### Definitions Studio (`Ctrl+2`)
@@ -468,13 +476,16 @@ the same Go service the `-definitions-info`, `-validate-rules` and
   input that was skipped. "Open user folder" / "Open system folder" take you to
   where definition files go, and **Reload** re-reads the inventory, so a file
   you edited outside the app shows up without restarting. A reload that fails
-  says so and keeps the previous view rather than showing an empty one.
+  says so and keeps the previous view rather than showing an empty one, and a
+  late response from an older reload is ignored.
 - **Rules and next steps editor** — choose `rules.yaml` or `next_steps.yaml`,
   load the file of a scope, insert a template, edit, `Validate` and `Save`.
-  Both files use the loader's own parser. A save is refused when the analysis
-  would skip the document, and the verdict is shown inline with file and line.
-  The previous file is kept as `.bak`. The system scope needs root. The
-  inventory also shows next-step counts and file locations.
+  Both files use the loader's own parser. The editor is disabled while the
+  document loads and after a read failure until a reload succeeds. A save is
+  refused when the analysis would skip the document, and the verdict is shown
+  inline with file and line. The previous file is kept as `.bak`. The system
+  scope needs root. The inventory also shows next-step counts and file
+  locations.
 - **Dry-run** — point it at a supportconfig and see which loaded rules *would*
   fire, and on which evidence line, without writing anything. The target is
   prefilled with the archive the analysis view is holding.
@@ -524,7 +535,7 @@ See
 - PAM module presence
 
 ### AD / Kerberos Integration
-- DNS nameserver configuration and connectivity
+- DNS nameserver configuration and connectivity (IPv4 and IPv6 status)
 - Time synchronization service status (chronyd/ntpd)
 - Kerberos realm detection and keytab verification
 - krb5.conf analysis (encryption types, domain realm mapping)
