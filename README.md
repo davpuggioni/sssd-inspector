@@ -6,20 +6,19 @@
 
 ## ✨ Features
 
-### What's new in 0.2.9
-- **The HTML report and the window read the same way**: the Event Timeline is
-  a section of the page (it used to render inside the contents list), and
-  Definition Problems follow the host's own problems, so a reader meets the
-  system's defects first.
-- **The Doc line names the documentation version**: `Doc: sssd-ldap(5) · SSSD
-  2.14.0 (2026-09-29)`, from one function per report, so the page and the
-  window cannot drift apart.
-- **The Hardware row prints one value**: a bundle with no hardware section
-  shows `Unknown` once instead of `Unknown Unknown` (and `[REDACTED]` once when
-  anonymized), in both reports.
-- **Smaller code, same behaviour**: one version comparison for KB articles and
-  the catalog, a clearer redaction of `CORP\user`, and a per-file limit message
-  that always states the real limit.
+### What's new in 0.3.0
+- **Triage fields and next steps**: every finding has a stable `finding_id`, a
+  priority score and runnable next steps with risk and expected output.
+  `<domain>`, `<realm>` and `<hostname>` are filled from report values.
+- **First Steps summary**: the top of the TXT report, HTML report, JSON and
+  window lists the first action for the five highest-priority findings.
+- **YAML next-step catalog**: `next_steps.yaml` adds or overrides next steps
+  without recompilation, with the same discovery and validation rules as
+  `rules.yaml`.
+- **Comparison by finding ID**: `-compare` keeps the same defect unchanged
+  across runs and shows the finding ID in the window.
+- **More log coverage**: SLES `warn.txt`, gssproxy and KCM failures, and fatal
+  SSSD startup lines now produce findings and timeline events.
 
 ### License
 
@@ -672,7 +671,7 @@ The application supports YAML-based configuration in multiple locations (checked
 # SSSD Inspector Configuration
 app:
   name: "SSSD Inspector"
-  version: "0.2.9"
+  version: "0.3.0"
 
 analysis:
   max_file_size: "100MB"

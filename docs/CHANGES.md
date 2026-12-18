@@ -1,5 +1,22 @@
 # Implementation Summary
 
+## 2026-12-18 — Version 0.3.0
+
+* **Triage fields and next steps**: findings carry a stable `finding_id`, a
+  priority score and next steps with risk and expected output; report values
+  replace the `<domain>`, `<realm>` and `<hostname>` placeholders in commands.
+* **First Steps summary**: TXT, HTML, JSON and the window show the first action
+  for the five highest-priority findings at the top of the report.
+* **Comparison by finding ID**: `-compare` keys include `finding_id`, so the
+  same defect stays unchanged across runs; the window shows a readable ID.
+* **YAML next-step catalog**: `next_steps.yaml` adds or overrides next steps
+  without recompilation, with fail-safe validation and diagnostics.
+* **More log coverage**: SLES `warn.txt`, gssproxy and KCM failures, and fatal
+  log lines now produce findings and timeline events; gssproxy and KCM share
+  the existing explanation logic.
+* The version is bumped to **0.3.0** in `constants.AppVersion`, `config.yaml`,
+  `README.md` and `docs/configuration.md`; no behavior changed with the bump.
+
 ## 2026-12-18 — First-steps summary at the top of the report
 
 * **Unified first-steps summary.** The top of the TXT report, the HTML report
