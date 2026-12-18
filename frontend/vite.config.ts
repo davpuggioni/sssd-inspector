@@ -20,6 +20,9 @@ export default defineConfig({
     sourcemap: false,
   },
   test: {
+    // comparisonStyles.test.ts reads report.css raw to pin its contrast
+    // overrides; without this include vitest returns an empty CSS module.
+    css: { include: [/report\.css/] },
     environment: 'jsdom',
     globals: true,
     setupFiles: ['./src/tests/setup.ts'],
