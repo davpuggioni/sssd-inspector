@@ -367,6 +367,31 @@ describe('DefinitionsStudio — next steps editor', () => {
     expect(editor.value).toContain('rule_id:');
     expect(editor.value).toContain('risk: "read-only"');
   });
+
+  it('clears the rules document while next_steps.yaml loads', async () => {
+    let release!: () => void;
+    backend.readNextStepsYaml.mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => { release = resolve; });
+      return {
+        path: '/home/u/.sssd-inspector/next_steps.yaml',
+        scope: 'user',
+        exists: true,
+        bytes: 16,
+        content: 'next_steps: []\n\n',
+      };
+    });
+    const user = userEvent.setup();
+    await switchToNextSteps(user);
+
+    const editor = screen.getByLabelText('next_steps.yaml') as HTMLTextAreaElement;
+    expect(editor.value).toBe('');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Validate' })).toBeDisabled();
+
+    release();
+    await waitFor(() => expect(editor.value).toBe('next_steps: []\n\n'));
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+  });
 });
 
 describe('DefinitionsStudio — dry run', () => {

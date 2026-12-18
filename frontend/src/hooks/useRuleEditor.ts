@@ -18,6 +18,16 @@ const DOCUMENTS: Record<DefinitionDocumentKind, { fileName: string; template: st
   nextSteps: { fileName: NEXT_STEPS_FILENAME, template: STARTER_NEXT_STEPS },
 };
 
+export function definitionDocumentFileName(kind: DefinitionDocumentKind): string {
+  return DOCUMENTS[kind].fileName;
+}
+
+export function validationCountLabel(kind: DefinitionDocumentKind, verdict: RuleValidationResult): string {
+  return kind === 'nextSteps'
+    ? `${verdict.entry_count ?? 0} next-step entry(ies)`
+    : `${verdict.rule_count} rule(s)`;
+}
+
 export interface RuleEditorApi {
   docKind: DefinitionDocumentKind;
   setDocKind: (kind: DefinitionDocumentKind) => void;
@@ -50,7 +60,7 @@ function errorText(error: unknown): string {
 
 export function useRuleEditor(status: StatusApi, options: RuleEditorOptions): RuleEditorApi {
   const { show } = status;
-  const [docKind, setDocKind] = useState<DefinitionDocumentKind>('rules');
+  const [docKind, setDocKindState] = useState<DefinitionDocumentKind>('rules');
   const [content, setContent] = useState('');
   const [scope, setScope] = useState<DefinitionScope>(SCOPE_USER);
   const [docPath, setDocPath] = useState('');
@@ -63,6 +73,20 @@ export function useRuleEditor(status: StatusApi, options: RuleEditorOptions): Ru
 
   // Content as last read from (or written to) disk, for the dirty flag.
   const loadedRef = useRef('');
+
+  const setDocKind = useCallback((kind: DefinitionDocumentKind) => {
+    if (kind === docKind) {
+      return;
+    }
+    setDocKindState(kind);
+    // Do not show or save the previous document while the new one loads.
+    loadedRef.current = '';
+    setContent('');
+    setDocPath('');
+    setDocExists(false);
+    setValidation(null);
+    setSaveResult(null);
+  }, [docKind]);
 
   const loadDocument = useCallback(() => {
     const { fileName } = DOCUMENTS[docKind];
@@ -108,12 +132,9 @@ export function useRuleEditor(status: StatusApi, options: RuleEditorOptions): Ru
           ? await backend.validateNextStepsYaml(content)
           : await backend.validateRuleYaml(content);
         setValidation(verdict);
-        const count = docKind === 'nextSteps'
-          ? `${verdict.entry_count ?? 0} next-step entry(ies)`
-          : `${verdict.rule_count} rule(s)`;
         show(
           verdict.valid
-            ? `Document is valid: ${count} would load.`
+            ? `Document is valid: ${validationCountLabel(docKind, verdict)} would load.`
             : `Document is not valid: ${verdict.diagnostics?.length ?? 0} problem(s) — see the verdict.`,
           verdict.valid ? 'success' : 'warning',
         );

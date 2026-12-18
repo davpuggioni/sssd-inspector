@@ -6,6 +6,7 @@ import type { RuleValidationResult } from '../../api/backend';
 import { SCOPE_SYSTEM, SCOPE_USER } from '../../api/backend';
 import { listOf } from '../../utils/payload';
 import type { DefinitionDocumentKind, RuleEditorApi } from '../../hooks/useRuleEditor';
+import { definitionDocumentFileName, validationCountLabel } from '../../hooks/useRuleEditor';
 import { SCHEMA_HELP } from './rulesTemplate';
 import { NEXT_STEPS_SCHEMA_HELP } from './nextStepsTemplate';
 
@@ -15,9 +16,7 @@ export interface RuleEditorPanelProps {
 
 function ValidationVerdict({ verdict, docKind }: { verdict: RuleValidationResult; docKind: DefinitionDocumentKind }) {
   const diagnostics = listOf(verdict.diagnostics);
-  const count = docKind === 'nextSteps'
-    ? `${verdict.entry_count ?? 0} next-step entry(ies)`
-    : `${verdict.rule_count} rule(s)`;
+  const count = validationCountLabel(docKind, verdict);
   return (
     <div
       className={`studio-verdict ${verdict.valid ? 'studio-verdict-valid' : 'studio-verdict-invalid'}`}
@@ -47,7 +46,7 @@ export function RuleEditorPanel({ editor }: RuleEditorPanelProps) {
   } = editor;
 
   const verdict = validation ?? saveResult?.validation ?? null;
-  const fileName = docKind === 'nextSteps' ? 'next_steps.yaml' : 'rules.yaml';
+  const fileName = definitionDocumentFileName(docKind);
   const schemaHelp = docKind === 'nextSteps' ? NEXT_STEPS_SCHEMA_HELP : SCHEMA_HELP;
 
   return (
@@ -65,13 +64,13 @@ export function RuleEditorPanel({ editor }: RuleEditorPanelProps) {
         <button type="button" className="btn btn-secondary" onClick={loadDocument} disabled={docLoading}>
           Reload from disk
         </button>
-        <button type="button" className="btn btn-secondary" onClick={insertTemplate}>
+        <button type="button" className="btn btn-secondary" onClick={insertTemplate} disabled={docLoading}>
           Insert template
         </button>
-        <button type="button" className="btn btn-primary" onClick={validate} disabled={validating}>
+        <button type="button" className="btn btn-primary" onClick={validate} disabled={docLoading || validating}>
           {validating ? 'Validating…' : 'Validate'}
         </button>
-        <button type="button" className="btn btn-success" onClick={save} disabled={saving}>
+        <button type="button" className="btn btn-success" onClick={save} disabled={docLoading || saving}>
           {saving ? 'Saving…' : 'Save'}
         </button>
       </div>
