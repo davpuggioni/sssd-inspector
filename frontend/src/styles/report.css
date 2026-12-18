@@ -1257,10 +1257,18 @@
 .comparison-new .comparison-category { background: rgba(198, 40, 40, 0.18); }
 .comparison-resolved .comparison-category { background: rgba(26, 127, 55, 0.18); }
 
-.comparison-id {
+.report-wrapper .comparison-id {
 	margin-left: auto;
-	font-size: 11px;
-	opacity: 0.7;
+	font-size: 12px;
+	opacity: 1;
+	color: #3c4043;
+	background: rgba(128, 128, 128, 0.14);
+	white-space: nowrap;
+}
+
+.dark-mode .report-wrapper .comparison-id {
+	color: #e0e0e0;
+	background: rgba(255, 255, 255, 0.12);
 }
 
 .comparison-empty {
@@ -1270,3 +1278,8 @@
 }
 
 .dark-mode .comparison-score { border-color: #0f3460; }
+
+.dark-mode .report-wrapper details[open] > summary {
+	background-color: #1a1a20;
+	border-bottom-color: #0f3460;
+}
