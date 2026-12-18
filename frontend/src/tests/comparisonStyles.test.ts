@@ -40,4 +40,11 @@ describe('comparison view contrast styles', () => {
     const hover = ruleBody('.dark-mode .report-wrapper details[open] > summary:hover');
     expect(hover).toContain('background-color: #22222a');
   });
+
+  it('keeps First Steps link IDs using the link text color in every state', () => {
+    const visited = ruleBody('.report-wrapper a.first-step-link:visited, .report-wrapper a.first-step-link:hover');
+    expect(visited).toContain('color: inherit');
+    const code = ruleBody('.report-wrapper a.first-step-link code');
+    expect(code).toContain('color: inherit');
+  });
 });

@@ -932,6 +932,10 @@
   border-bottom-color: currentColor;
 }
 
+.report-wrapper a.first-step-link code {
+  color: inherit;
+}
+
 .report-wrapper a.first-step-link:hover {
   text-decoration: underline;
 }
