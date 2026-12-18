@@ -77,7 +77,7 @@ try {
 
 **Signature**: `Compare(pathA string, pathB string, anonymize bool) (ComparisonReport, error)`
 
-**Description**: Differential analysis (`-compare`) between two supportconfigs. Both sides may be a directory or an archive: the resolution is the CLI's own `resolveComparePath`, so the window and the terminal accept the same inputs and report the same errors ("failed to resolve A: …"). Extracted archives are removed after the analysis.
+**Description**: Differential analysis (`-compare`) between two supportconfigs. Both sides may be a directory or an archive: the resolution is the CLI's own `resolveComparePath`, so the window and the terminal accept the same inputs and report the same errors ("failed to resolve A: …"). Extracted archives are removed after the analysis. In the window, new findings are ordered by severity and priority and show their severity, priority and first next-step command, with a Copy button.
 
 **Parameters**:
 - `pathA` (string): First supportconfig (directory or archive)

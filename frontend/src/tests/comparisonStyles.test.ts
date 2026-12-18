@@ -27,6 +27,14 @@ describe('comparison view contrast styles', () => {
     expect(dark).toContain('background: rgba(255, 255, 255, 0.12)');
   });
 
+  it('keeps the Supportconfig A/B labels readable in dark mode', () => {
+    const base = ruleBody('.report-wrapper .comparison-path-label');
+    expect(base).toContain('color: inherit');
+
+    const label = ruleBody('.dark-mode .report-wrapper .comparison-path-label');
+    expect(label).toContain('color: #e0e0e0');
+  });
+
   it('keeps open titles dark and hoverable in dark mode', () => {
     const open = ruleBody('.dark-mode .report-wrapper details[open] > summary');
     expect(open).toContain('background-color: #1a1a20');

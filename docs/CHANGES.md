@@ -16,6 +16,19 @@
   parser, shows next-step counts and locations in the inventory, and keeps the
   previous file as `.bak`. New `ValidateNextStepsYAML`, `ReadNextStepsYAML` and
   `SaveNextStepsYAML` methods mirror the rules ones, with Go and UI tests.
+* **Copy next-step commands**: the First Steps summary and each finding's next
+  steps now have a Copy button in the window and in the HTML report. Long
+  commands are copied with one click, with a fallback for browsers where the
+  Clipboard API is not available.
+* **Actionable new findings in comparison**: the New group in the comparison
+  view shows severity, priority and the first command for each new finding,
+  ordered by severity and priority, with a Copy button for the command.
+* **First Steps linked to findings**: the finding ID in each First Step links
+  to its finding in the window and in the HTML report. The window opens a
+  collapsed findings section, and the target finding is outlined with `:target`.
+* **Readable comparison labels**: the `Supportconfig A:` and `Supportconfig B:`
+  labels inherit the report text color and use `#e0e0e0` in dark mode, so they
+  stay readable on the dark background. A style test pins both themes.
 * **More log coverage**: SLES `warn.txt`, gssproxy and KCM failures, and fatal
   log lines now produce findings and timeline events; gssproxy and KCM share
   the existing explanation logic.

@@ -16,7 +16,20 @@
   without recompilation, with the same discovery and validation rules as
   `rules.yaml`.
 - **Comparison by finding ID**: `-compare` keeps the same defect unchanged
-  across runs and shows the finding ID in the window.
+  across runs and shows the finding ID in the window. New findings are ordered
+  by severity and priority and show their severity, priority and first command,
+  with a Copy button. Supportconfig labels stay readable in light and dark
+  themes.
+- **Definitions Studio next steps editor**: edit, validate and save
+  `next_steps.yaml` in the user or system scope with the same parser as the
+  loader. Invalid files are refused, the previous file is kept as `.bak`, and
+  the inventory shows next-step counts and locations.
+- **Copyable next-step commands**: the First Steps summary and each finding's
+  next steps have a Copy button in the window and in the HTML report, with a
+  fallback when the Clipboard API is not available.
+- **First Steps linked to findings**: each finding ID in the First Steps summary
+  links to its finding. The window opens a collapsed findings section and
+  outlines the target finding; the HTML report links to the finding anchor.
 - **More log coverage**: SLES `warn.txt`, gssproxy and KCM failures, and fatal
   SSSD startup lines now produce findings and timeline events.
 
@@ -29,7 +42,7 @@ The license note is also printed at the bottom of every generated report.
 ### Correlation Graph & Diff Mode (Phase 4)
 - **Interactive SVG force-directed graph** — entities (domain/realm/hostname/DNS) → findings → evidence, rendered client-side with zero external dependencies
 - **Hover/click interactivity** — highlight connected nodes, drill-down panel with source path + line + evidence, severity filters, draggable nodes
-- **Diff mode (`-compare`)** — differential analysis between two supportconfigs (`-compare A:B` in the terminal, the **Compare** mode in the window; the CLI separates the paths with `:`): common findings, only-in-A, only-in-B, health-score delta; prints to stdout and optionally writes `compare_report.json` (with `-json`)
+- **Diff mode (`-compare`)** — differential analysis between two supportconfigs (`-compare A:B` in the terminal, the **Compare** mode in the window; the CLI separates the paths with `:`): common findings, only-in-A, only-in-B, health-score delta; prints to stdout and optionally writes `compare_report.json` (with `-json`). In the window, new findings show severity, priority and the first command, ordered by urgency, with a Copy button
 - **PII-safe** — graph labels, values, and evidence are anonymized alongside the rest of the report
 
 ### Executive Summary & Scoring (Phase 3+)
@@ -82,7 +95,7 @@ The license note is also printed at the bottom of every generated report.
 
 ### Output Formats
 - **Text Report** — Formatted terminal output with problem severity indicators
-- **HTML Report** — Rich, styled HTML with collapsible sections and visual hierarchy
+- **HTML Report** — Rich, styled HTML with collapsible sections and visual hierarchy; next-step commands have a Copy button and First Steps finding IDs link to their findings
 - **PDF Export** — Print-ready PDF generation via browser (GUI mode)
 
 ### User Interface
@@ -226,7 +239,8 @@ catalog. A later file overrides an earlier one for the same `rule_id`, and a
 YAML entry overrides the built-in entry for that rule. Commands use the same
 `<domain>`, `<realm>` and `<hostname>` placeholders and the same safe-value
 check. Invalid entries are skipped with a diagnostic that names the file and
-line.
+line. The Definitions Studio can read, validate and save `next_steps.yaml` in
+the user or system scope with the loader's own parser.
 
 ### Examples
 
@@ -439,7 +453,7 @@ wails build -platform linux/amd64 -tags webkit2_41 -ldflags "-w -s" -clean 2>&1
 3. **Select a file** — Click "Browse..." or drag a supportconfig.txz (or an already-extracted supportconfig directory) into the input field. In **Compare** mode a second input appears for supportconfig B, with its own "Browse..."
 4. **Configure options** — Check "Anonymize PII" if you need to redact sensitive information
 5. **Start analysis** — Click "Analyze" (or `Ctrl+Enter`) and watch the progress bar fill in real-time
-6. **Review results** — Browse through system info, problems, warnings, error details, timeline, KB articles (each with the log lines that matched) and the correlation graph. In raw-log mode the system fields report "N/A (raw log mode)": there is no supportconfig to read them from
+6. **Review results** — Browse through the First Steps summary, system info, problems, warnings, error details, timeline, KB articles (each with the log lines that matched) and the correlation graph. First Steps finding IDs link to their findings, and next-step commands have a Copy button. In raw-log mode the system fields report "N/A (raw log mode)": there is no supportconfig to read them from
 7. **Export** — Click "Export PDF" (print-ready via browser dialog), "Export TXT", "Export HTML" (the same standalone file the CLI writes with `-html`) or "Export JSON" for the report file. In **Compare** mode the diff has its own exports: "Export diff JSON" (the same `compare_report.json` the CLI writes with `-compare -json`) and "Export diff TXT" (the text the CLI prints to stdout)
 8. **Resume later** — an anonymized analysis is remembered on disk (`~/.config/sssd-inspector/last-analysis.json`), so restarting the application reopens the last report; a report analyzed without "Anonymize PII" is never written there
 
@@ -455,9 +469,12 @@ the same Go service the `-definitions-info`, `-validate-rules` and
   where definition files go, and **Reload** re-reads the inventory, so a file
   you edited outside the app shows up without restarting. A reload that fails
   says so and keeps the previous view rather than showing an empty one.
-- **Rule editor** — load the `rules.yaml` of a scope, edit, `Validate` and
-  `Save`. A save is refused when the analysis would skip the document, and the
-  verdict is shown inline with file and line. The system scope needs root.
+- **Rules and next steps editor** — choose `rules.yaml` or `next_steps.yaml`,
+  load the file of a scope, insert a template, edit, `Validate` and `Save`.
+  Both files use the loader's own parser. A save is refused when the analysis
+  would skip the document, and the verdict is shown inline with file and line.
+  The previous file is kept as `.bak`. The system scope needs root. The
+  inventory also shows next-step counts and file locations.
 - **Dry-run** — point it at a supportconfig and see which loaded rules *would*
   fire, and on which evidence line, without writing anything. The target is
   prefilled with the archive the analysis view is holding.

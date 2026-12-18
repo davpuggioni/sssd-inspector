@@ -1,8 +1,8 @@
 // ReportView.test.tsx — the "Risultati" view must show everything the Go
 // analysis produced, including the skipped-definition diagnostics that the
 // M0 gate depends on.
-import { describe, expect, it } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ReportView } from '../components/report/ReportView';
 import { makeReport } from './helpers';
 
@@ -46,6 +46,56 @@ describe('ReportView', () => {
     expect(items[0].textContent).toContain('Expected: root:root with 600');
     expect(items[1].textContent).toContain('fedcba9876543210');
     expect(items[1].textContent).toContain('(mutating)');
+  });
+
+  it('links every first step to its matching finding in the report', () => {
+    const base = makeReport().config_findings?.[0];
+    const findings = [
+      { ...(base ?? {}), finding_id: 'aaaaaaaaaaaaaaaa', message: 'First finding', source_key: 'first' },
+      { ...(base ?? {}), finding_id: 'bbbbbbbbbbbbbbbb', message: 'Second finding', source_key: 'second' },
+    ];
+    const first_steps = [
+      { finding_id: 'aaaaaaaaaaaaaaaa', message: 'First finding', priority: 84, title: 'Check first', command: 'cmd-first', risk: 'read-only' },
+      { finding_id: 'bbbbbbbbbbbbbbbb', message: 'Second finding', priority: 60, title: 'Check second', command: 'cmd-second', risk: 'read-only' },
+    ];
+    const { container } = render(<ReportView report={makeReport({ config_findings: findings as never, first_steps })} />);
+
+    const firstLink = screen.getByRole('link', { name: 'aaaaaaaaaaaaaaaa' });
+    expect(firstLink).toHaveAttribute('href', '#finding-aaaaaaaaaaaaaaaa');
+    const secondLink = screen.getByRole('link', { name: 'bbbbbbbbbbbbbbbb' });
+    expect(secondLink).toHaveAttribute('href', '#finding-bbbbbbbbbbbbbbbb');
+
+    const firstTarget = container.querySelector('#finding-aaaaaaaaaaaaaaaa') as HTMLElement;
+    const secondTarget = container.querySelector('#finding-bbbbbbbbbbbbbbbb') as HTMLElement;
+    expect(firstTarget).not.toBeNull();
+    expect(firstTarget).toHaveTextContent('First finding');
+    expect(secondTarget).not.toBeNull();
+    expect(secondTarget).toHaveTextContent('Second finding');
+  });
+
+  it('copies a first-step command with the copy button', async () => {
+    const originalClipboard = navigator.clipboard;
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const first_steps = [{
+      finding_id: '0123456789abcdef',
+      message: 'SSSD cannot read /etc/sssd/sssd.conf',
+      priority: 84,
+      title: 'Show the owner of sssd.conf',
+      command: "stat -c '%U:%G %a %n' /etc/sssd/sssd.conf",
+      risk: 'read-only',
+      expected: 'root:root with 600',
+    }];
+    try {
+      const { container } = render(<ReportView report={makeReport({ first_steps })} />);
+      const item = container.querySelector('.first-step') as HTMLElement;
+      const button = within(item).getByRole('button', { name: /copy command/i });
+      fireEvent.click(button);
+      await waitFor(() => expect(writeText).toHaveBeenCalledWith(first_steps[0].command));
+      expect(button).toHaveTextContent('Copied');
+    } finally {
+      Object.defineProperty(navigator, 'clipboard', { value: originalClipboard, configurable: true });
+    }
   });
 
   it('omits the first-steps summary when the report has none', () => {

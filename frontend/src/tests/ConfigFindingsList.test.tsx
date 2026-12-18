@@ -3,8 +3,8 @@
 // version travels with the finding because the same man page a year later says
 // something else: without it a reader cannot tell an option that does not exist
 // from one that is newer than the catalog the binary carries.
-import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { ConfigFindingsList, docLabel } from '../components/report/ConfigFindingsList';
 import type { ConfigFinding } from '../api/backend';
 
@@ -66,8 +66,39 @@ describe('ConfigFindingsList — triage fields', () => {
     );
 
     expect(screen.getByText('0123456789abcdef').closest('.finding-id')).not.toBeNull();
+    expect(screen.getByText('0123456789abcdef').closest('.finding')?.id).toBe('finding-0123456789abcdef');
     expect(screen.getByText(/Priority: 84/)).toBeInTheDocument();
     expect(screen.getByText('Next steps')).toBeInTheDocument();
     expect(screen.getByText(/Expected: root:root with 600, or root:sssd with 640/)).toBeInTheDocument();
+  });
+
+  it('adds a copy button to every next step and copies the clicked command', async () => {
+    const originalClipboard = navigator.clipboard;
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const firstCommand = "stat -c '%U:%G %a %n' /etc/sssd/sssd.conf";
+    const secondCommand = 'sssctl domain-status example.com';
+    try {
+      render(
+        <ConfigFindingsList
+          findings={[
+            finding({
+              next_steps: [
+                { title: 'Show the owner of sssd.conf', command: firstCommand, risk: 'read-only', expected: 'root:root with 600' },
+                { title: 'Check the domain state', command: secondCommand, risk: 'read-only', expected: 'Online' },
+              ],
+            }),
+          ]}
+        />,
+      );
+      const buttons = screen.getAllByRole('button', { name: /copy command/i });
+      expect(buttons).toHaveLength(2);
+      fireEvent.click(buttons[1]);
+      await waitFor(() => expect(writeText).toHaveBeenCalledWith(secondCommand));
+      expect(buttons[1]).toHaveTextContent('Copied');
+      expect(buttons[0]).toHaveTextContent('Copy');
+    } finally {
+      Object.defineProperty(navigator, 'clipboard', { value: originalClipboard, configurable: true });
+    }
   });
 });

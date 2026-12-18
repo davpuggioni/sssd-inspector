@@ -481,7 +481,9 @@ use only the `<domain>`, `<realm>` and `<hostname>` placeholders. Commands go
 through the built-in placeholder substitution and safe-value check, so an
 unsafe report value leaves the placeholder in place. An invalid entry is
 skipped with a diagnostic that carries the file and line; the built-in entry
-stays in use.
+stays in use. The Definitions Studio edits, validates and saves
+`next_steps.yaml` in the user or system scope through the same parser;
+invalid files are refused and the previous file is kept as `.bak`.
 
 ---
 

@@ -4,6 +4,8 @@
 // key and line, so a reviewer can jump to the exact sssd.conf line.
 import type { ConfigFinding } from '../../api/backend';
 import { severityLabel } from '../../api/backend';
+import { findingAnchorId } from '../../utils/findingAnchor';
+import { CopyCommandButton } from './CopyCommandButton';
 
 export interface ConfigFindingsListProps {
   findings: ConfigFinding[];
@@ -30,8 +32,9 @@ export function ConfigFindingsList({ findings }: ConfigFindingsListProps) {
         const cls = severityLabel(finding.severity);
         const line = finding.source_line && finding.source_line > 0 ? finding.source_line : 'n/a';
         const doc = docLabel(finding.doc_ref, finding.doc_version);
+        const anchorId = finding.finding_id ? findingAnchorId(finding.finding_id) : undefined;
         return (
-          <div className={`finding ${cls}`} key={`${finding.source_path}-${finding.source_key}-${index}`}>
+          <div id={anchorId} className={`finding ${cls}`} key={`${finding.source_path}-${finding.source_key}-${index}`}>
             <div className="headline">{finding.message}</div>
             <div className="finding-meta">
               Source: {finding.source_path} | Key: {finding.source_key} | Line: {line}
@@ -46,7 +49,8 @@ export function ConfigFindingsList({ findings }: ConfigFindingsListProps) {
                 <ol>
                   {finding.next_steps.map((step, stepIndex) => (
                     <li key={`${index}-${stepIndex}-${step.command}`}>
-                      {step.title}: <code>{step.command}</code> ({step.risk})
+                      {step.title}: <code>{step.command}</code>
+                      <CopyCommandButton command={step.command} /> ({step.risk})
                       {step.expected ? <div className="ad-meta">Expected: {step.expected}</div> : null}
                     </li>
                   ))}

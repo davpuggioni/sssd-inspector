@@ -83,8 +83,13 @@
 	.first-steps { margin: 8px 0 20px 0; padding-left: 24px; max-width: 900px; }
 	.first-steps li { margin-bottom: 10px; padding: 8px 10px; background: #fff; border-left: 4px solid #0056b3; border-radius: 4px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
 	.first-step-id { font-size: 0.85em; }
+	.first-step-link { color: inherit; text-decoration: none; border-bottom: 1px dotted currentColor; }
+	.first-step-link:hover { text-decoration: underline; }
+	.finding:target { outline: 2px solid #0056b3; outline-offset: 2px; }
 	.first-step-priority { color: #666; font-size: 0.85em; }
 	.first-step-risk { color: #666; font-size: 0.9em; }
+	.copy-command { margin-left: 6px; padding: 1px 8px; font-size: 0.78em; border: 1px solid #aaa; border-radius: 4px; background: #f8f9fa; color: #333; cursor: pointer; }
+	.copy-command:hover { background: #e9ecef; }
 
 	/* Findings with provenance drill-down */
 	.finding { margin-bottom: 12px; padding: 10px 12px; border-left: 5px solid #888; background: #fff; border-radius: 4px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
@@ -105,6 +110,7 @@
 		a { text-decoration: none; color: inherit; }
 		details:not([open]) > *:not(summary) { display: block !important; }
 		.toc { display: none; }
+		.copy-command { display: none; }
 	}
 </style>
 </head>
@@ -155,8 +161,8 @@
 	<ol class="first-steps">
 		{{range .FirstSteps}}
 		<li>
-			<div class="first-step-head"><code class="first-step-id">{{.FindingID}}</code> {{.Message}} <span class="first-step-priority">Priority: {{.Priority}}</span></div>
-			<div class="first-step-action">{{.Title}}: <code>{{.Command}}</code> <span class="first-step-risk">({{.Risk}})</span></div>
+			<div class="first-step-head">{{if .FindingID}}<a class="first-step-link" href="#finding-{{.FindingID}}" title="Go to finding"><code class="first-step-id">{{.FindingID}}</code></a>{{else}}<code class="first-step-id">{{.FindingID}}</code>{{end}} {{.Message}} <span class="first-step-priority">Priority: {{.Priority}}</span></div>
+			<div class="first-step-action">{{.Title}}: <code>{{.Command}}</code> <button type="button" class="copy-command" data-command="{{.Command}}" aria-label="Copy command" title="Copy command">Copy</button> <span class="first-step-risk">({{.Risk}})</span></div>
 			{{if .Expected}}<div class="ad-meta">Expected: {{.Expected}}</div>{{end}}
 		</li>
 		{{end}}
@@ -310,14 +316,14 @@
 			<div class="finding-meta" style="margin-bottom:0.6em;">sssd.conf parameters validated {{.CatalogProvenance}}</div>
 		{{end}}
 		{{range .ConfigFindings}}
-			<div class="finding {{sevClass .Severity}}">
+			<div class="finding {{sevClass .Severity}}"{{if .FindingID}} id="finding-{{.FindingID}}"{{end}}>
 				<div class="headline">{{.Message}}</div>
 				<div class="finding-meta">Source: {{.SourcePath}} | Key: {{.SourceKey}} | Line: {{if gt .SourceLine 0}}{{.SourceLine}}{{else}}n/a{{end}}{{if gt .Priority 0}} | Priority: {{.Priority}}{{end}}{{if .FindingID}} | <span class="finding-id">ID: <code>{{.FindingID}}</code></span>{{end}}{{if .RuleID}} | Rule: <code>{{.RuleID}}</code>{{end}}{{if .Confidence}} | Confidence: {{.Confidence}}{{end}}{{with docLabel .DocRef .DocVersion}} | Doc: {{.}}{{end}}{{if .Evidence}}<br/>Evidence: <code>{{.Evidence}}</code>{{end}}</div>
 				{{if .NextSteps}}
 				<div class="finding-actions">
 					<div class="finding-actions-title">Next steps</div>
 					<ol>
-						{{range .NextSteps}}<li>{{.Title}}: <code>{{.Command}}</code> ({{.Risk}}){{if .Expected}}<div class="ad-meta">Expected: {{.Expected}}</div>{{end}}</li>{{end}}
+						{{range .NextSteps}}<li>{{.Title}}: <code>{{.Command}}</code> <button type="button" class="copy-command" data-command="{{.Command}}" aria-label="Copy command" title="Copy command">Copy</button> ({{.Risk}}){{if .Expected}}<div class="ad-meta">Expected: {{.Expected}}</div>{{end}}</li>{{end}}
 					</ol>
 				</div>
 				{{end}}
@@ -503,6 +509,46 @@
 		document.body.insertBefore(bar, document.body.firstChild);
 		applyFilters();
 	})();
+</script>
+<script>
+// Copy next-step commands. navigator.clipboard works in secure contexts; the
+// textarea fallback covers local file:// reports and older WebKit builds.
+(function () {
+	function fallbackCopy(text) {
+		var area = document.createElement("textarea");
+		area.value = text;
+		area.setAttribute("readonly", "");
+		area.style.position = "fixed";
+		area.style.left = "-9999px";
+		area.style.opacity = "0";
+		document.body.appendChild(area);
+		area.select();
+		var ok = false;
+		try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+		document.body.removeChild(area);
+		return ok;
+	}
+	function showResult(btn, ok) {
+		btn.textContent = ok ? "Copied" : "Copy failed";
+		window.setTimeout(function () { btn.textContent = "Copy"; }, 1500);
+	}
+	function copyCommand(btn) {
+		var text = btn.getAttribute("data-command") || "";
+		if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+			navigator.clipboard.writeText(text).then(
+				function () { showResult(btn, true); },
+				function () { showResult(btn, fallbackCopy(text)); }
+			);
+			return;
+		}
+		showResult(btn, fallbackCopy(text));
+	}
+	document.addEventListener("click", function (event) {
+		var target = event.target;
+		var btn = target && target.closest ? target.closest(".copy-command") : null;
+		if (btn) { copyCommand(btn); }
+	});
+})();
 </script>
 </body>
 </html>
