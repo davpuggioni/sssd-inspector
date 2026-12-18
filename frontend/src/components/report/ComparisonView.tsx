@@ -50,12 +50,12 @@ function parseEntry(entry: string, order: number, findings: ConfigFinding[]): Pa
   return { raw: entry, order, category, text, findingId, finding };
 }
 
-function parseEntries(entries: string[], findings: ConfigFinding[], sortByUrgency: boolean): ParsedEntry[] {
+function parseEntries(entries: string[], findings: ConfigFinding[]): ParsedEntry[] {
   const parsed = entries.map((entry, order) => parseEntry(entry, order, findings));
-  if (!sortByUrgency) {
+  if (findings.length === 0) {
     return parsed;
   }
-  return [...parsed].sort((a, b) => {
+  return parsed.sort((a, b) => {
     if (a.finding && !b.finding) return -1;
     if (!a.finding && b.finding) return 1;
     if (a.finding && b.finding) {
@@ -90,21 +90,11 @@ function NewFindingDetails({ finding }: { finding: ConfigFinding }) {
   );
 }
 
-function EntryList({
-  entries,
-  findings = [],
-  showFindingDetails = false,
-  sortByUrgency = false,
-}: {
-  entries: string[];
-  findings?: ConfigFinding[];
-  showFindingDetails?: boolean;
-  sortByUrgency?: boolean;
-}) {
+function EntryList({ entries, findings }: { entries: string[]; findings?: ConfigFinding[] }) {
   if (entries.length === 0) {
     return <p className="comparison-empty">None.</p>;
   }
-  const parsed = parseEntries(entries, findings, sortByUrgency);
+  const parsed = parseEntries(entries, findings ?? []);
   return (
     <ul className="comparison-list">
       {parsed.map((entry) => (
@@ -114,7 +104,7 @@ function EntryList({
             <span>{entry.text}</span>
             {entry.findingId ? <code className="comparison-id">{entry.findingId}</code> : null}
           </div>
-          {showFindingDetails && entry.finding ? <NewFindingDetails finding={entry.finding} /> : null}
+          {entry.finding ? <NewFindingDetails finding={entry.finding} /> : null}
         </li>
       ))}
     </ul>
@@ -170,9 +160,7 @@ export function ComparisonView({ comparison }: { comparison: ComparisonState }) 
         >
           <EntryList
             entries={entries[group.tone]}
-            findings={group.tone === 'new' ? findingsB : []}
-            showFindingDetails={group.tone === 'new'}
-            sortByUrgency={group.tone === 'new'}
+            findings={group.tone === 'new' ? findingsB : undefined}
           />
         </Section>
       ))}

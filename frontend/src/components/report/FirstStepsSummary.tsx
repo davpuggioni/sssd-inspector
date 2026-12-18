@@ -16,32 +16,33 @@ export function FirstStepsSummary({ steps }: FirstStepsSummaryProps) {
     <div className="first-steps">
       <h2 className="first-steps-title">First Steps (by priority)</h2>
       <ol className="first-steps-list">
-        {steps.map((step, index) => (
-          <li className="first-step" key={`${step.finding_id}-${index}`}>
-            <div className="first-step-head">
-              {step.finding_id ? (
-                <a
-                  className="first-step-link"
-                  href={`#${findingAnchorId(step.finding_id)}`}
-                  title="Go to finding"
-                  onClick={() => revealFindingAnchor(step.finding_id)}
-                >
-                  <code className="first-step-id">{step.finding_id}</code>
-                </a>
-              ) : (
-                <code className="first-step-id">{step.finding_id}</code>
-              )}{' '}
-              <span className="first-step-message">{step.message}</span>{' '}
-              <span className="first-step-priority">Priority: {step.priority}</span>
-            </div>
-            <div className="first-step-action">
-              {step.title}: <code>{step.command}</code>
-              <CopyCommandButton command={step.command} />{' '}
-              <span className="first-step-risk">({step.risk})</span>
-            </div>
-            {step.expected ? <div className="ad-meta">Expected: {step.expected}</div> : null}
-          </li>
-        ))}
+        {steps.map((step, index) => {
+          const id = <code className="first-step-id">{step.finding_id}</code>;
+          return (
+            <li className="first-step" key={`${step.finding_id}-${index}`}>
+              <div className="first-step-head">
+                {step.finding_id ? (
+                  <a
+                    className="first-step-link"
+                    href={`#${findingAnchorId(step.finding_id)}`}
+                    title="Go to finding"
+                    onClick={() => revealFindingAnchor(step.finding_id)}
+                  >
+                    {id}
+                  </a>
+                ) : id}{' '}
+                <span className="first-step-message">{step.message}</span>{' '}
+                <span className="first-step-priority">Priority: {step.priority}</span>
+              </div>
+              <div className="first-step-action">
+                {step.title}: <code>{step.command}</code>
+                <CopyCommandButton command={step.command} />{' '}
+                <span className="first-step-risk">({step.risk})</span>
+              </div>
+              {step.expected ? <div className="ad-meta">Expected: {step.expected}</div> : null}
+            </li>
+          );
+        })}
       </ol>
     </div>
   );
