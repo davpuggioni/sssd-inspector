@@ -104,6 +104,10 @@ func buildCompareJSON(report ComparisonReport) ([]byte, error) {
 // -compare: the same header, counts and RESOLVED/NEW/UNCHANGED sections. Shared
 // by the terminal and the GUI's TXT export, so a saved diff is the text support
 // would have read in the terminal.
+//
+// Callers that anonymize the comparison must pass redacted path labels: an
+// absolute path often carries a customer or user name, which the report
+// promises not to expose.
 func buildCompareText(pathA, pathB string, report ComparisonReport) string {
 	var sb strings.Builder
 	sb.WriteString("============================================================\n")

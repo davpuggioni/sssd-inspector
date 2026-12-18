@@ -296,7 +296,7 @@ func TestSaveCompareJSONHonoursTheCancelledDialog(t *testing.T) {
 // captureCompareStdout runs the CLI entry point with stdout redirected and
 // returns what it printed. The CLI writes no file, so this is the only way to
 // compare a saved export against it rather than against the helper twice.
-func captureCompareStdout(t *testing.T, pathA, pathB string) string {
+func captureCompareStdout(t *testing.T, pathA, pathB string, anonymize bool) string {
 	t.Helper()
 	read, write, err := os.Pipe()
 	if err != nil {
@@ -310,7 +310,7 @@ func captureCompareStdout(t *testing.T, pathA, pathB string) string {
 		done <- string(data)
 	}()
 
-	runErr := runCompare(pathA, pathB, false, false)
+	runErr := runCompare(pathA, pathB, anonymize, false)
 	os.Stdout = original
 	if closeErr := write.Close(); closeErr != nil {
 		t.Fatalf("close the capture pipe: %v", closeErr)
@@ -342,7 +342,7 @@ func TestSaveCompareTXTMatchesTheCLI(t *testing.T) {
 		t.Errorf("saved to %q, want %q", saved, out)
 	}
 
-	printed := captureCompareStdout(t, pathA, pathB)
+	printed := captureCompareStdout(t, pathA, pathB, false)
 	data, err := os.ReadFile(out)
 	if err != nil {
 		t.Fatalf("read export: %v", err)
@@ -388,6 +388,20 @@ func TestCompareAnonymizesBothSides(t *testing.T) {
 	}
 	if raw.ScoreDelta != report.ScoreDelta {
 		t.Errorf("anonymization changed the diff: %d vs %d", report.ScoreDelta, raw.ScoreDelta)
+	}
+}
+
+func TestRunCompareAnonymizedRedactsInputPaths(t *testing.T) {
+	pathA := writeCompareFixture(t, "Hostname: host-a.example.test\n", "[domain/example.test]\nid_provider = ldap\n")
+	pathB := writeCompareFixture(t, "Hostname: host-b.example.test\n", "[domain/example.test]\nid_provider = ad\n")
+
+	printed := captureCompareStdout(t, pathA, pathB, true)
+
+	if strings.Contains(printed, pathA) || strings.Contains(printed, pathB) {
+		t.Errorf("anonymized comparison printed an input path:\n%s", printed)
+	}
+	if !strings.Contains(printed, "SUPPORTCONFIG SSSD COMPARISON REPORT") {
+		t.Errorf("anonymized comparison lost the report header:\n%s", printed)
 	}
 }
 

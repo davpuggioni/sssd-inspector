@@ -51,7 +51,14 @@ func runCompare(pathA, pathB string, anonymize, genJSON bool) error {
 	attachExtractionGaps(&result.A, pathA, gapsA, anonymize)
 	attachExtractionGaps(&result.B, pathB, gapsB, anonymize)
 
-	fmt.Print(buildCompareText(pathA, pathB, result))
+	// The header names the two inputs; under anonymization the raw paths
+	// can carry a customer or user name, so use the same neutral label as
+	// the extraction-gap diagnostics.
+	displayA, displayB := pathA, pathB
+	if anonymize {
+		displayA, displayB = "archive", "archive"
+	}
+	fmt.Print(buildCompareText(displayA, displayB, result))
 
 	if genJSON {
 		data, err := buildCompareJSON(result)

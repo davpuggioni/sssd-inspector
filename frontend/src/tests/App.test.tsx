@@ -114,6 +114,52 @@ describe('App — analysis flow', () => {
     expect(await screen.findByText(/JSON report saved to: report\.json/)).toBeInTheDocument();
   });
 
+  it('ignores a saved session that resolves after a new analysis started', async () => {
+    const user = userEvent.setup();
+    let release!: () => void;
+    backend.loadLastSession.mockImplementationOnce(() => new Promise((resolve) => {
+      release = () => resolve({
+        version: 1,
+        saved_at: '2026-10-02T08:00:00Z',
+        mode: 'supportconfig',
+        report: makeReport({
+          timestamp: '2026-10-02 08:00:00',
+          summary: { ...makeReport().summary, headline: 'Saved session headline' },
+        }),
+      });
+    }));
+    backend.analyze.mockResolvedValueOnce(makeReport({
+      summary: { ...makeReport().summary, headline: 'Fresh run headline' },
+    }));
+
+    render(<App />);
+    await user.type(screen.getByLabelText('Supportconfig path'), '/tmp/supportconfig.txz');
+    await user.click(screen.getByRole('button', { name: 'Analyze' }));
+    expect(await screen.findByText('Fresh run headline')).toBeInTheDocument();
+
+    await act(async () => { release(); });
+
+    expect(screen.getByText('Fresh run headline')).toBeInTheDocument();
+    expect(screen.queryByText('Saved session headline')).toBeNull();
+    expect(screen.queryByText(/Restored the last anonymized analysis/)).toBeNull();
+  });
+
+  it('ignores a second Ctrl+Enter while one analysis is running', async () => {
+    const user = userEvent.setup();
+    let settle!: (report: ReportData) => void;
+    backend.analyze.mockReturnValue(new Promise<ReportData>((resolve) => { settle = resolve; }));
+    render(<App />);
+    await user.type(screen.getByLabelText('Supportconfig path'), '/tmp/supportconfig.txz');
+
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    await waitFor(() => expect(backend.analyze).toHaveBeenCalledTimes(1));
+    await user.keyboard('{Control>}{Enter}{/Control}');
+
+    expect(backend.analyze).toHaveBeenCalledTimes(1);
+    await act(async () => { settle(makeReport()); });
+    expect(await screen.findByRole('heading', { name: 'Analysis Report' })).toBeInTheDocument();
+  });
+
   it('drops the previous report while a new analysis is running', async () => {
     const user = userEvent.setup();
     render(<App />);

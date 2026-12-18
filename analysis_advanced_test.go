@@ -397,6 +397,24 @@ func TestAnalyzeDNS_LoopbackNameserver(t *testing.T) {
 	}
 }
 
+func TestAnalyzeDNS_IPv6ConnectivityStatus(t *testing.T) {
+	dir := setupMockDir(t, map[string]string{
+		"network.txt": "#==[ Command ]==\n# /etc/resolv.conf\nnameserver 2001:db8::53\n#==[ Command ]==\n# Connectivity Test, DNS Server 2001:db8::53: Success\n",
+	})
+	defer os.RemoveAll(dir)
+
+	var report ReportData
+	analyzeDNS(dir, &report)
+
+	want := "2001:db8::53 (Success)"
+	for _, ns := range report.Nameservers {
+		if ns == want {
+			return
+		}
+	}
+	t.Errorf("IPv6 connectivity status was not mapped: got %v, want %q", report.Nameservers, want)
+}
+
 // --- Phase 3: temporal sliding-window clusters ---
 
 func TestAnalyzeTemporalClusters_BurstDetected(t *testing.T) {

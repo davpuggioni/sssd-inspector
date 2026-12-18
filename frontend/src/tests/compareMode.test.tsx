@@ -125,6 +125,21 @@ describe('App — compare mode', () => {
     expect(screen.getByTestId('status-message')).toHaveTextContent('Comparison TXT saved to: compare_report.txt');
   });
 
+  it('redacts both input paths from an anonymized diff TXT export', async () => {
+    const user = userEvent.setup();
+    await compareTwoArchives(user, true);
+    await screen.findByRole('heading', { name: 'Comparison Report' });
+
+    await user.click(screen.getByRole('button', { name: 'Export diff TXT' }));
+
+    await waitFor(() => expect(backend.saveCompareTxt).toHaveBeenCalledTimes(1));
+    expect(backend.saveCompareTxt).toHaveBeenCalledWith(
+      expect.objectContaining({ score_delta: 18 }),
+      'archive',
+      'archive',
+    );
+  });
+
   it('browses the second path with its own dialog button', async () => {
     const user = userEvent.setup();
     backend.openFileBrowser.mockResolvedValueOnce('/tmp/b.txz');

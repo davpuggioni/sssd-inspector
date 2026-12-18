@@ -18,6 +18,8 @@ export interface ComparisonState {
   report: ComparisonReport;
   pathA: string;
   pathB: string;
+  /** True when the comparison was produced with PII anonymization. */
+  anonymized?: boolean;
 }
 
 export interface AnalysisApi {
@@ -82,6 +84,9 @@ export function useAnalysis(status: StatusApi): AnalysisApi {
   // handler must see the current value without being re-subscribed, and Wails
   // delivers events independently of the promise that ends the run.
   const runActive = useRef(false);
+  // Once the user has started an analysis, a late session restore must not
+  // replace its result with the report from the previous run.
+  const analysisStarted = useRef(false);
 
   // Progress events: subscribed once, so a re-render can never double-subscribe.
   useEffect(() => backend.onAnalyzeProgress((message, percentage) => {
@@ -99,8 +104,12 @@ export function useAnalysis(status: StatusApi): AnalysisApi {
   // returns an error, which is surfaced instead of being mistaken for a cold
   // start (a cache that stopped working must not look empty).
   useEffect(() => {
+    let cancelled = false;
     void backend.loadLastSession()
       .then((state) => {
+        if (cancelled || analysisStarted.current) {
+          return;
+        }
         if (!state || !state.report || !state.report.timestamp) {
           return;
         }
@@ -112,8 +121,12 @@ export function useAnalysis(status: StatusApi): AnalysisApi {
         setRestoredAt(state.saved_at ?? null);
       })
       .catch((err) => {
+        if (cancelled || analysisStarted.current) {
+          return;
+        }
         show(`The saved analysis was ignored: ${errorText(err)}`, 'warning');
       });
+    return () => { cancelled = true; };
   }, [show]);
 
   // Definitions skipped while loading are reported by the backend; without this
@@ -164,6 +177,9 @@ export function useAnalysis(status: StatusApi): AnalysisApi {
 
   const run = useCallback(() => {
     void (async () => {
+      if (runActive.current) {
+        return;
+      }
       const target = path.trim();
       const second = comparePath.trim();
       const emptyMessage = mode === 'logdir'
@@ -189,6 +205,7 @@ export function useAnalysis(status: StatusApi): AnalysisApi {
         }
       }
 
+      analysisStarted.current = true;
       setBusy(true);
       runActive.current = true;
       setProgress(INITIAL_PROGRESS);
@@ -202,7 +219,7 @@ export function useAnalysis(status: StatusApi): AnalysisApi {
       try {
         if (mode === 'compare') {
           const diff = await backend.compare(target, second, anonymize);
-          setComparison({ report: diff, pathA: target, pathB: second });
+          setComparison({ report: diff, pathA: target, pathB: second, anonymized: anonymize });
           show('Comparison completed successfully', 'success');
         } else {
           const result = mode === 'logdir'
@@ -310,7 +327,11 @@ export function useAnalysis(status: StatusApi): AnalysisApi {
     [exportCompare],
   );
   const exportCompareTxt = useCallback(
-    () => exportCompare('TXT', (state) => backend.saveCompareTxt(state.report, state.pathA, state.pathB)),
+    () => exportCompare('TXT', (state) => backend.saveCompareTxt(
+      state.report,
+      state.anonymized ? 'archive' : state.pathA,
+      state.anonymized ? 'archive' : state.pathB,
+    )),
     [exportCompare],
   );
 

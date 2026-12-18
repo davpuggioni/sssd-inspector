@@ -15,11 +15,12 @@ func analyzeDNS(dirPath string, report *ReportData) {
 	scanFiles(dirPath, []string{"network.txt"}, func(line string) {
 		line = strings.TrimSpace(line)
 		if strings.HasPrefix(line, "# Connectivity Test, DNS Server") {
-			parts := strings.Split(line, ":")
-			if len(parts) == 2 {
-				ipParts := strings.Fields(parts[0])
+			// Split on the LAST colon: an IPv6 server address contains colons.
+			sep := strings.LastIndex(line, ":")
+			if sep > 0 {
+				ipParts := strings.Fields(line[:sep])
 				if len(ipParts) > 0 {
-					dnsStatusMap[ipParts[len(ipParts)-1]] = strings.TrimSpace(parts[1])
+					dnsStatusMap[ipParts[len(ipParts)-1]] = strings.TrimSpace(line[sep+1:])
 				}
 			}
 		}
