@@ -62,7 +62,7 @@ export function useRuleEditor(status: StatusApi, options: RuleEditorOptions): Ru
   const { show } = status;
   const [docKind, setDocKindState] = useState<DefinitionDocumentKind>('rules');
   const [content, setContent] = useState('');
-  const [scope, setScope] = useState<DefinitionScope>(SCOPE_USER);
+  const [scope, setScopeState] = useState<DefinitionScope>(SCOPE_USER);
   const [docPath, setDocPath] = useState('');
   const [docExists, setDocExists] = useState(false);
   const [docLoading, setDocLoading] = useState(false);
@@ -73,12 +73,12 @@ export function useRuleEditor(status: StatusApi, options: RuleEditorOptions): Ru
 
   // Content as last read from (or written to) disk, for the dirty flag.
   const loadedRef = useRef('');
+  // Monotonic request id: a response from an older document or scope is ignored.
+  const loadSeq = useRef(0);
 
-  const setDocKind = useCallback((kind: DefinitionDocumentKind) => {
-    if (kind === docKind) {
-      return;
-    }
-    setDocKindState(kind);
+  const beginTargetSwitch = useCallback(() => {
+    loadSeq.current += 1;
+    setDocLoading(true);
     // Do not show or save the previous document while the new one loads.
     loadedRef.current = '';
     setContent('');
@@ -86,10 +86,32 @@ export function useRuleEditor(status: StatusApi, options: RuleEditorOptions): Ru
     setDocExists(false);
     setValidation(null);
     setSaveResult(null);
-  }, [docKind]);
+  }, []);
+
+  const confirmDiscard = useCallback(() => (
+    content === loadedRef.current
+      || window.confirm('Discard unsaved changes to the current document?')
+  ), [content]);
+
+  const setDocKind = useCallback((kind: DefinitionDocumentKind) => {
+    if (kind === docKind || !confirmDiscard()) {
+      return;
+    }
+    beginTargetSwitch();
+    setDocKindState(kind);
+  }, [beginTargetSwitch, confirmDiscard, docKind]);
+
+  const setScope = useCallback((next: DefinitionScope) => {
+    if (next === scope || !confirmDiscard()) {
+      return;
+    }
+    beginTargetSwitch();
+    setScopeState(next);
+  }, [beginTargetSwitch, confirmDiscard, scope]);
 
   const loadDocument = useCallback(() => {
     const { fileName } = DOCUMENTS[docKind];
+    const requestId = ++loadSeq.current;
     void (async () => {
       setDocLoading(true);
       setValidation(null);
@@ -98,6 +120,9 @@ export function useRuleEditor(status: StatusApi, options: RuleEditorOptions): Ru
         const doc = docKind === 'nextSteps'
           ? await backend.readNextStepsYaml(scope)
           : await backend.readRuleYaml(scope);
+        if (requestId !== loadSeq.current) {
+          return;
+        }
         setDocPath(doc.path);
         setDocExists(doc.exists);
         const next = doc.exists ? doc.content : '';
@@ -107,9 +132,14 @@ export function useRuleEditor(status: StatusApi, options: RuleEditorOptions): Ru
           show(`No ${fileName} in the ${scope} scope yet — starting from an empty document.`, 'info');
         }
       } catch (err) {
+        if (requestId !== loadSeq.current) {
+          return;
+        }
         show(`Cannot read the ${scope} ${fileName}: ${errorText(err)}`, 'error');
       } finally {
-        setDocLoading(false);
+        if (requestId === loadSeq.current) {
+          setDocLoading(false);
+        }
       }
     })();
   }, [docKind, scope, show]);

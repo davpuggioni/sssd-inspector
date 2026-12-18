@@ -57,7 +57,9 @@ export function RuleEditorPanel({ editor }: RuleEditorPanelProps) {
           ? 'Loading the document…'
           : docExists
             ? `Editing ${docPath}${dirty ? ' (unsaved changes)' : ''}`
-            : `No document yet in the ${scope} scope — a save creates ${docPath}`}
+            : docPath
+              ? `No document yet in the ${scope} scope — a save creates ${docPath}`
+              : `No document loaded in the ${scope} scope — a save creates it`}
       </p>
 
       <div className="studio-toolbar">
