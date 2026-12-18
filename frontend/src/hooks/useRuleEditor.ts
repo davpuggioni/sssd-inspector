@@ -105,13 +105,8 @@ export function useRuleEditor(status: StatusApi, options: RuleEditorOptions): Ru
     setScopeState(nextScope);
 
     const draft = draftsRef.current[draftKey(nextScope, kind)];
-    if (draft) {
-      loadedRef.current = draft.loaded;
-      setContent(draft.content);
-    } else {
-      loadedRef.current = '';
-      setContent('');
-    }
+    loadedRef.current = draft?.loaded ?? '';
+    setContent(draft?.content ?? '');
   }, [content, docKind, scope]);
 
   const setDocKind = useCallback((kind: DefinitionDocumentKind) => {
