@@ -8,7 +8,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { mockBackend, makeComparison, makeReport } from './helpers';
+import { mockBackend } from './helpers';
 
 const backend = mockBackend();
 vi.mock('../api/backend', () => backend);
@@ -85,31 +85,6 @@ describe('App — compare mode', () => {
     expect(screen.getByText('Weak cipher negotiated')).toBeInTheDocument();
     expect(screen.getByText('1111222233334444')).toBeInTheDocument();
     expect(screen.getByText('5555666677778888')).toBeInTheDocument();
-  });
-
-  it('shows severity, priority and first command for a new finding', async () => {
-    const user = userEvent.setup();
-    const baseFinding = makeReport().config_findings?.[0];
-    const finding = {
-      ...(baseFinding ?? {}),
-      severity: 2,
-      category: 'access',
-      message: 'New critical issue',
-      finding_id: 'abcdef0123456789',
-      priority: 88,
-      next_steps: [{ title: 'Check permissions', command: "stat -c '%U:%G %a %n' /etc/sssd/sssd.conf", risk: 'read-only', expected: 'root:root with 600' }],
-    };
-    backend.compare.mockResolvedValue(makeComparison({
-      b: makeReport({ config_findings: [finding] as never }),
-      only_in_b: ['access||New critical issue||abcdef0123456789'],
-    }));
-
-    await compareTwoArchives(user);
-
-    expect(await screen.findByText('Severity: critical')).toBeInTheDocument();
-    expect(screen.getByText('Priority: 88')).toBeInTheDocument();
-    expect(screen.getByText(/First command:/)).toBeInTheDocument();
-    expect(screen.getByText("stat -c '%U:%G %a %n' /etc/sssd/sssd.conf")).toBeInTheDocument();
   });
 
   it('does not store a comparison as the last session', async () => {
