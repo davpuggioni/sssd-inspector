@@ -34,7 +34,7 @@ export function DefinitionsStudio({ status, goToAnalysis, path }: DefinitionsStu
       <div className="studio-header">
         <div>
           <h1>Definitions Studio</h1>
-          <p>Custom YAML rules and knowledge base articles used by the analysis.</p>
+          <p>Custom YAML rules, next steps and knowledge base articles used by the analysis.</p>
         </div>
         <div className="studio-toolbar">
           {path ? (

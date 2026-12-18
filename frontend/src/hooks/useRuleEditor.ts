@@ -8,9 +8,19 @@ import * as backend from '../api/backend';
 import type { DefinitionSaveResult, DefinitionScope, RuleValidationResult } from '../api/backend';
 import { SCOPE_USER } from '../api/backend';
 import { STARTER_RULES } from '../components/definitions/rulesTemplate';
+import { NEXT_STEPS_FILENAME, STARTER_NEXT_STEPS } from '../components/definitions/nextStepsTemplate';
 import type { StatusApi } from './useStatus';
 
+export type DefinitionDocumentKind = 'rules' | 'nextSteps';
+
+const DOCUMENTS: Record<DefinitionDocumentKind, { fileName: string; template: string }> = {
+  rules: { fileName: 'rules.yaml', template: STARTER_RULES },
+  nextSteps: { fileName: NEXT_STEPS_FILENAME, template: STARTER_NEXT_STEPS },
+};
+
 export interface RuleEditorApi {
+  docKind: DefinitionDocumentKind;
+  setDocKind: (kind: DefinitionDocumentKind) => void;
   content: string;
   setContent: (value: string) => void;
   scope: DefinitionScope;
@@ -40,6 +50,7 @@ function errorText(error: unknown): string {
 
 export function useRuleEditor(status: StatusApi, options: RuleEditorOptions): RuleEditorApi {
   const { show } = status;
+  const [docKind, setDocKind] = useState<DefinitionDocumentKind>('rules');
   const [content, setContent] = useState('');
   const [scope, setScope] = useState<DefinitionScope>(SCOPE_USER);
   const [docPath, setDocPath] = useState('');
@@ -54,46 +65,55 @@ export function useRuleEditor(status: StatusApi, options: RuleEditorOptions): Ru
   const loadedRef = useRef('');
 
   const loadDocument = useCallback(() => {
+    const { fileName } = DOCUMENTS[docKind];
     void (async () => {
       setDocLoading(true);
       setValidation(null);
       setSaveResult(null);
       try {
-        const doc = await backend.readRuleYaml(scope);
+        const doc = docKind === 'nextSteps'
+          ? await backend.readNextStepsYaml(scope)
+          : await backend.readRuleYaml(scope);
         setDocPath(doc.path);
         setDocExists(doc.exists);
         const next = doc.exists ? doc.content : '';
         loadedRef.current = next;
         setContent(next);
         if (!doc.exists) {
-          show(`No rules.yaml in the ${scope} scope yet — starting from an empty document.`, 'info');
+          show(`No ${fileName} in the ${scope} scope yet — starting from an empty document.`, 'info');
         }
       } catch (err) {
-        show(`Cannot read the ${scope} rules.yaml: ${errorText(err)}`, 'error');
+        show(`Cannot read the ${scope} ${fileName}: ${errorText(err)}`, 'error');
       } finally {
         setDocLoading(false);
       }
     })();
-  }, [scope, show]);
+  }, [docKind, scope, show]);
 
   // Reload when the scope changes: the editor must never show one scope's
   // document while a Save would write it into the other.
   useEffect(loadDocument, [loadDocument]);
 
   const insertTemplate = useCallback(() => {
-    setContent((current) => (current.trim() === '' ? STARTER_RULES : `${current}\n${STARTER_RULES}`));
+    const template = DOCUMENTS[docKind].template;
+    setContent((current) => (current.trim() === '' ? template : `${current}\n${template}`));
     setValidation(null);
-  }, []);
+  }, [docKind]);
 
   const validate = useCallback(() => {
     void (async () => {
       setValidating(true);
       try {
-        const verdict = await backend.validateRuleYaml(content);
+        const verdict = docKind === 'nextSteps'
+          ? await backend.validateNextStepsYaml(content)
+          : await backend.validateRuleYaml(content);
         setValidation(verdict);
+        const count = docKind === 'nextSteps'
+          ? `${verdict.entry_count ?? 0} next-step entry(ies)`
+          : `${verdict.rule_count} rule(s)`;
         show(
           verdict.valid
-            ? `Document is valid: ${verdict.rule_count} rule(s) would load.`
+            ? `Document is valid: ${count} would load.`
             : `Document is not valid: ${verdict.diagnostics?.length ?? 0} problem(s) — see the verdict.`,
           verdict.valid ? 'success' : 'warning',
         );
@@ -103,13 +123,15 @@ export function useRuleEditor(status: StatusApi, options: RuleEditorOptions): Ru
         setValidating(false);
       }
     })();
-  }, [content, show]);
+  }, [content, docKind, show]);
 
   const save = useCallback(() => {
     void (async () => {
       setSaving(true);
       try {
-        const result = await backend.saveRuleYaml(content, scope);
+        const result = docKind === 'nextSteps'
+          ? await backend.saveNextStepsYaml(content, scope)
+          : await backend.saveRuleYaml(content, scope);
         setSaveResult(result);
         if (result.saved) {
           loadedRef.current = content;
@@ -126,9 +148,11 @@ export function useRuleEditor(status: StatusApi, options: RuleEditorOptions): Ru
         setSaving(false);
       }
     })();
-  }, [content, options, scope, show]);
+  }, [content, docKind, options, scope, show]);
 
   return {
+    docKind,
+    setDocKind,
     content,
     setContent,
     scope,

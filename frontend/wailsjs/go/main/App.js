@@ -46,6 +46,10 @@ export function OpenFileBrowser() {
   return window['go']['main']['App']['OpenFileBrowser']();
 }
 
+export function ReadNextStepsYAML(arg1) {
+  return window['go']['main']['App']['ReadNextStepsYAML'](arg1);
+}
+
 export function ReadRuleYAML(arg1) {
   return window['go']['main']['App']['ReadRuleYAML'](arg1);
 }
@@ -70,6 +74,10 @@ export function SaveLastSession(arg1, arg2, arg3) {
   return window['go']['main']['App']['SaveLastSession'](arg1, arg2, arg3);
 }
 
+export function SaveNextStepsYAML(arg1, arg2) {
+  return window['go']['main']['App']['SaveNextStepsYAML'](arg1, arg2);
+}
+
 export function SavePDF(arg1) {
   return window['go']['main']['App']['SavePDF'](arg1);
 }
@@ -84,6 +92,10 @@ export function SaveTXT(arg1) {
 
 export function TestRulesAgainst(arg1) {
   return window['go']['main']['App']['TestRulesAgainst'](arg1);
+}
+
+export function ValidateNextStepsYAML(arg1) {
+  return window['go']['main']['App']['ValidateNextStepsYAML'](arg1);
 }
 
 export function ValidateRuleYAML(arg1) {

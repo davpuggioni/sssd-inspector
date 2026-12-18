@@ -9,6 +9,7 @@ import {
   listDefinitions,
   onAnalyzeProgress,
   onFileDrop,
+  readNextStepsYaml,
   readRuleYaml,
 } from '../api/backend';
 
@@ -52,6 +53,7 @@ describe('calls without a bridge', () => {
     await expect(analyze('/tmp/supportconfig.txz', false)).rejects.toThrow(/backend is not attached/);
     await expect(listDefinitions()).rejects.toThrow(/backend is not attached/);
     await expect(readRuleYaml('user')).rejects.toThrow(/backend is not attached/);
+    await expect(readNextStepsYaml('user')).rejects.toThrow(/backend is not attached/);
   });
 
   it('return inert unsubscribe functions and skip native listeners', () => {

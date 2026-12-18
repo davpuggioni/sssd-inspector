@@ -170,28 +170,43 @@ func parseNextStepsDocument(content []byte, label string) (map[string][]Remediat
 	return entries, diags
 }
 
+// loadNextStepsAt loads the next-steps documents at one candidate location (a
+// file or a directory of YAML files). The inventory uses it to describe each
+// location separately; the aggregate loader below uses it to apply override
+// precedence across locations.
+func loadNextStepsAt(path string) (map[string][]RemediationStep, []Diagnostic) {
+	entries := make(map[string][]RemediationStep)
+	var diags []Diagnostic
+	for _, f := range rulesFilesIn(path) {
+		content, err := os.ReadFile(f)
+		if err != nil {
+			diags = append(diags, Diagnostic{
+				File:     absPath(f),
+				Message:  fmt.Sprintf("cannot read next steps file: %v", err),
+				Severity: SevWarning,
+			})
+			continue
+		}
+		fileEntries, fileDiags := parseNextStepsDocument(content, absPath(f))
+		diags = append(diags, fileDiags...)
+		for ruleID, steps := range fileEntries {
+			entries[ruleID] = steps
+		}
+	}
+	return entries, diags
+}
+
 // loadNextStepCatalog discovers and parses every next_steps YAML document in
-// nextStepCandidatePaths(). Later files override earlier ones for the same
+// definitionCandidatePaths(). Later files override earlier ones for the same
 // rule ID. A missing catalog is not an error: the built-in catalog applies.
 func loadNextStepCatalog() (map[string][]RemediationStep, []Diagnostic) {
 	entries := make(map[string][]RemediationStep)
 	var diags []Diagnostic
 	for _, candidate := range definitionCandidatePaths(NextStepsFileName, "next_steps") {
-		for _, f := range rulesFilesIn(candidate) {
-			content, err := os.ReadFile(f)
-			if err != nil {
-				diags = append(diags, Diagnostic{
-					File:     absPath(f),
-					Message:  fmt.Sprintf("cannot read next steps file: %v", err),
-					Severity: SevWarning,
-				})
-				continue
-			}
-			fileEntries, fileDiags := parseNextStepsDocument(content, absPath(f))
-			diags = append(diags, fileDiags...)
-			for ruleID, steps := range fileEntries {
-				entries[ruleID] = steps
-			}
+		fileEntries, fileDiags := loadNextStepsAt(candidate)
+		diags = append(diags, fileDiags...)
+		for ruleID, steps := range fileEntries {
+			entries[ruleID] = steps
 		}
 	}
 	return entries, diags

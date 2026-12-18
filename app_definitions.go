@@ -42,14 +42,23 @@ func (a *App) ValidateRuleYAML(content string) RuleValidationResult {
 	return ValidateRuleYAML(content)
 }
 
-// SaveRuleYAML validates and saves rules YAML into the user or system scope.
-// Invalid documents are refused (Saved=false) with the diagnostics in
+// ValidateNextStepsYAML validates next_steps.yaml edited in the Studio without
+// saving it, through the same parser the analysis uses to load the catalog.
+func (a *App) ValidateNextStepsYAML(content string) RuleValidationResult {
+	return ValidateNextStepsYAML(content)
+}
 
 // ReadRuleYAML returns the current content of the rules document in the given
 // scope, so the Studio opens what is in effect rather than an empty editor.
 // A scope without a rules.yaml yet is not an error: Exists is false.
 func (a *App) ReadRuleYAML(scope string) (RuleDocument, error) {
 	return ReadRuleYAML(scope)
+}
+
+// ReadNextStepsYAML returns the current content of next_steps.yaml in the
+// given scope. A scope without the file yet is not an error: Exists is false.
+func (a *App) ReadNextStepsYAML(scope string) (RuleDocument, error) {
+	return ReadNextStepsYAML(scope)
 }
 
 // OpenCatalogFile opens a file chooser for a generated catalog.json, so
@@ -74,9 +83,18 @@ func (a *App) InstallCatalog(path string, scope string) (DefinitionSaveResult, e
 	return InstallCatalog(path, scope)
 }
 
+// SaveRuleYAML validates and saves rules YAML into the user or system scope.
+// Invalid documents are refused (Saved=false) with the diagnostics in
 // Validation, and the previous content is preserved as rules.yaml.bak.
 func (a *App) SaveRuleYAML(content string, scope string) (DefinitionSaveResult, error) {
 	return SaveRuleYAML(content, scope)
+}
+
+// SaveNextStepsYAML validates and saves next_steps.yaml into the user or
+// system scope. Invalid documents are refused (Saved=false) and the previous
+// content is preserved as next_steps.yaml.bak.
+func (a *App) SaveNextStepsYAML(content string, scope string) (DefinitionSaveResult, error) {
+	return SaveNextStepsYAML(content, scope)
 }
 
 // TestRulesAgainst dry-runs the loaded rules against a supportconfig directory

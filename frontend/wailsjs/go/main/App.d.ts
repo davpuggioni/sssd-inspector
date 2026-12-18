@@ -24,6 +24,8 @@ export function OpenDirectoryBrowser():Promise<string>;
 
 export function OpenFileBrowser():Promise<string>;
 
+export function ReadNextStepsYAML(arg1:string):Promise<main.RuleDocument>;
+
 export function ReadRuleYAML(arg1:string):Promise<main.RuleDocument>;
 
 export function SaveCompareJSON(arg1:main.ComparisonReport):Promise<string>;
@@ -36,6 +38,8 @@ export function SaveJSON(arg1:main.ReportData):Promise<string>;
 
 export function SaveLastSession(arg1:main.ReportData,arg2:boolean,arg3:string):Promise<string>;
 
+export function SaveNextStepsYAML(arg1:string,arg2:string):Promise<main.DefinitionSaveResult>;
+
 export function SavePDF(arg1:string):Promise<string>;
 
 export function SaveRuleYAML(arg1:string,arg2:string):Promise<main.DefinitionSaveResult>;
@@ -43,5 +47,7 @@ export function SaveRuleYAML(arg1:string,arg2:string):Promise<main.DefinitionSav
 export function SaveTXT(arg1:main.ReportData):Promise<string>;
 
 export function TestRulesAgainst(arg1:string):Promise<main.RuleTestResult>;
+
+export function ValidateNextStepsYAML(arg1:string):Promise<main.RuleValidationResult>;
 
 export function ValidateRuleYAML(arg1:string):Promise<main.RuleValidationResult>;

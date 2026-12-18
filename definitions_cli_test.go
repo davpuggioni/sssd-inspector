@@ -249,6 +249,9 @@ func TestDefinitionRenderHelpers(t *testing.T) {
 	if got := definitionStatus(DefinitionFileInfo{Kind: KindRules, Exists: true, RuleCount: 3}); got != "3 rule(s)" {
 		t.Errorf("definitionStatus(rules) = %q", got)
 	}
+	if got := definitionStatus(DefinitionFileInfo{Kind: KindNextSteps, Exists: true, NextStepsCount: 2}); got != "2 next step(s)" {
+		t.Errorf("definitionStatus(next steps) = %q", got)
+	}
 	if got := definitionStatus(DefinitionFileInfo{Kind: KindKBArticles, Exists: true, ArticleCount: 5}); got != "5 article(s)" {
 		t.Errorf("definitionStatus(kb) = %q", got)
 	}

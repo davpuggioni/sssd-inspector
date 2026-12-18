@@ -314,7 +314,7 @@ try {
 
 ## Definitions Studio
 
-The seven methods behind the second GUI view. Every one of them is a thin
+The methods behind the second GUI view. Every one of them is a thin
 wrapper over `definitions_service.go`, the same implementation the
 `-definitions-info`, `-validate-rules` and `-rules-test` flags use — so the
 Studio and the CLI cannot disagree about what a definition file does. The
@@ -326,10 +326,12 @@ of the generated bindings.
 **Signature**: `ListDefinitions() DefinitionsInventory`
 
 **Description**: The full discovery inventory: every location the analysis
-inspects for rules, KB articles and a catalog override, what was found there,
-whether the current user may write there, plus the loaded rules with their
-provenance and the diagnostics for skipped input. Apart from the writability
-probe (a real create-and-remove, not permission bits) it is read-only.
+inspects for rules, next steps, KB articles and a catalog override, what was
+found there, whether the current user may write there, plus the loaded rules
+with their provenance and the diagnostics for skipped input. `NextStepsCount`
+and the `next_steps_count` field on each file report the valid next-step
+entries. Apart from the writability probe (a real create-and-remove, not
+permission bits) it is read-only.
 
 ```javascript
 const inv = await ListDefinitions();
@@ -384,6 +386,37 @@ leave the user believing in definitions that silently do nothing. The write is
 atomic (temp file + rename) and the previous content is kept as
 `rules.yaml.bak`. A system-scope failure that needs root returns an actionable
 hint.
+
+### ValidateNextStepsYAML
+
+**Signature**: `ValidateNextStepsYAML(content string) RuleValidationResult`
+
+**Description**: Validates a `next_steps.yaml` document **without saving it**,
+through `parseNextStepsDocument` — the loader's own parser. The verdict uses
+the same `RuleValidationResult` shape as rules, with `entry_count` set to the
+number of valid entries that would load and `rule_count` set to zero.
+
+```javascript
+const verdict = await ValidateNextStepsYAML(editorText);
+console.log(verdict.valid, verdict.entry_count);
+```
+
+### ReadNextStepsYAML
+
+**Signature**: `ReadNextStepsYAML(scope string) (RuleDocument, error)`
+
+**Description**: The `next_steps.yaml` of a scope (`"user"` or `"system"`),
+with the same `RuleDocument` shape and missing-file behaviour as
+`ReadRuleYAML`: a fresh scope returns `Exists=false`, `Content=""`.
+
+### SaveNextStepsYAML
+
+**Signature**: `SaveNextStepsYAML(content string, scope string) (DefinitionSaveResult, error)`
+
+**Description**: Validates and writes `next_steps.yaml` into the user or system
+scope with the same rules as `SaveRuleYAML`: invalid documents are refused
+(`Saved=false`, verdict in `Validation`), the write is atomic and the previous
+content is kept as `next_steps.yaml.bak`.
 
 ### TestRulesAgainst
 

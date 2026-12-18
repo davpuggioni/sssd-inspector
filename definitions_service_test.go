@@ -583,6 +583,217 @@ func rulesTestFixture(t *testing.T) (rulesDir, supportconfigDir string) {
 	return rulesDir, supportconfigDir
 }
 
+// validNextStepsYAML is a minimal valid next_steps.yaml document used across
+// the Definitions Studio tests.
+const validNextStepsYAML = `next_steps:
+  - rule_id: "log:sssd-conf-permissions"
+    steps:
+      - title: "Check sssd.conf permissions"
+        command: "stat -c '%U:%G %a %n' /etc/sssd/sssd.conf"
+        risk: "read-only"
+        expected: "root:root with 600, or root:sssd with 640"
+`
+
+// TestValidateNextStepsYAML pins the verdicts of the Studio's Validate button
+// for next_steps.yaml. The parser is the same one the analysis uses to load
+// the catalog.
+func TestValidateNextStepsYAML(t *testing.T) {
+	cases := []struct {
+		name      string
+		content   string
+		wantValid bool
+		wantCount int
+		wantInMsg string
+	}{
+		{"valid document", validNextStepsYAML, true, 1, ""},
+		{"empty document", "", true, 0, ""},
+		{"empty next_steps list", "next_steps: []\n", true, 0, ""},
+		{"header forgotten", "- rule_id: \"x\"\n  steps: []\n", false, 0, "top-level \"next_steps\" list"},
+		{"wrong top-level key", "steps:\n  - rule_id: \"x\"\n", false, 0, "no top-level \"next_steps\" list found"},
+		{"list is a mapping", "next_steps:\n  rule_id: \"x\"\n", false, 0, "must be a list"},
+		{"entry is a scalar", "next_steps:\n  - \"just text\"\n", false, 0, "next step entry #1"},
+		{"missing rule_id", "next_steps:\n  - steps: []\n", false, 0, "missing rule_id"},
+		{"no steps", "next_steps:\n  - rule_id: \"custom:x\"\n    steps: []\n", false, 0, "no steps"},
+		{"missing expected", "next_steps:\n  - rule_id: \"custom:x\"\n    steps:\n      - title: \"t\"\n        command: \"true\"\n        risk: \"read-only\"\n", false, 0, "needs title, command and expected"},
+		{"invalid risk", "next_steps:\n  - rule_id: \"custom:x\"\n    steps:\n      - title: \"t\"\n        command: \"true\"\n        risk: \"danger\"\n        expected: \"ok\"\n", false, 0, "invalid risk"},
+		{"unknown placeholder", "next_steps:\n  - rule_id: \"custom:x\"\n    steps:\n      - title: \"t\"\n        command: \"echo <password>\"\n        risk: \"read-only\"\n        expected: \"ok\"\n", false, 0, "cannot substitute"},
+		{"duplicate rule_id", "next_steps:\n  - rule_id: \"custom:x\"\n    steps:\n      - title: \"t\"\n        command: \"true\"\n        risk: \"read-only\"\n        expected: \"ok\"\n  - rule_id: \"custom:x\"\n    steps:\n      - title: \"t2\"\n        command: \"false\"\n        risk: \"mutating\"\n        expected: \"ok\"\n", false, 1, "defined twice"},
+		{"syntax error", "next_steps:\n  - rule_id: [unclosed\n", false, 0, "invalid next steps file"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			res := ValidateNextStepsYAML(tc.content)
+			if res.Valid != tc.wantValid {
+				t.Errorf("Valid = %v, want %v (diagnostics: %+v)", res.Valid, tc.wantValid, res.Diagnostics)
+			}
+			if res.EntryCount != tc.wantCount {
+				t.Errorf("EntryCount = %d, want %d", res.EntryCount, tc.wantCount)
+			}
+			if res.RuleCount != 0 {
+				t.Errorf("RuleCount = %d, want 0 for a next-steps document", res.RuleCount)
+			}
+			if res.Label != "<editor>" {
+				t.Errorf("Label = %q, want <editor>", res.Label)
+			}
+			if tc.wantInMsg == "" {
+				return
+			}
+			var found bool
+			for _, d := range res.Diagnostics {
+				if !strings.Contains(d.Message, tc.wantInMsg) {
+					continue
+				}
+				found = true
+			}
+			if !found {
+				t.Errorf("no diagnostic contains %q (got %+v)", tc.wantInMsg, res.Diagnostics)
+			}
+		})
+	}
+}
+
+// TestSaveNextStepsYAML covers the happy path, the .bak guarantee, atomic
+// replacement, invalid refusal and the system scope.
+func TestSaveNextStepsYAML(t *testing.T) {
+	root := t.TempDir()
+	setUserDefinitionsRoot(t, root)
+	wantPath := filepath.Join(root, NextStepsFileName)
+
+	res, err := SaveNextStepsYAML(validNextStepsYAML, "user")
+	if err != nil {
+		t.Fatalf("SaveNextStepsYAML: %v", err)
+	}
+	if !res.Saved || res.Path != wantPath || res.Scope != ScopeUser {
+		t.Fatalf("result = %+v, want a successful save into %s", res, wantPath)
+	}
+	if !res.Validation.Valid || res.Validation.EntryCount != 1 {
+		t.Errorf("Validation = %+v, want a valid single-entry verdict", res.Validation)
+	}
+	assertFileContent(t, wantPath, validNextStepsYAML)
+
+	second := validNextStepsYAML + "# second revision\n"
+	res2, err := SaveNextStepsYAML(second, "user")
+	if err != nil {
+		t.Fatalf("second SaveNextStepsYAML: %v", err)
+	}
+	if res2.Backup != wantPath+".bak" {
+		t.Errorf("Backup = %q, want %q", res2.Backup, wantPath+".bak")
+	}
+	assertFileContent(t, wantPath, second)
+	assertFileContent(t, wantPath+".bak", validNextStepsYAML)
+
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".tmp") {
+			t.Errorf("temp file %q left behind by the atomic write", e.Name())
+		}
+	}
+
+	sysRoot := t.TempDir()
+	setSystemDefinitionsRoot(t, sysRoot)
+	sysRes, err := SaveNextStepsYAML(validNextStepsYAML, "system")
+	if err != nil {
+		t.Fatalf("SaveNextStepsYAML(system): %v", err)
+	}
+	if !sysRes.Saved || sysRes.Scope != ScopeSystem || sysRes.Path != filepath.Join(sysRoot, NextStepsFileName) {
+		t.Errorf("system result = %+v, want a saved system-scope next_steps.yaml", sysRes)
+	}
+}
+
+// A broken next_steps.yaml must not overwrite a working one.
+func TestSaveNextStepsYAMLRefusesInvalidContent(t *testing.T) {
+	root := t.TempDir()
+	setUserDefinitionsRoot(t, root)
+	target := filepath.Join(root, NextStepsFileName)
+	writeNextStepsFile(t, root, validNextStepsYAML)
+
+	broken := "next_steps:\n  - rule_id: \"custom:x\"\n    steps:\n      - title: \"t\"\n        command: \"echo <password>\"\n        risk: \"read-only\"\n        expected: \"ok\"\n"
+	res, err := SaveNextStepsYAML(broken, "user")
+	if err != nil {
+		t.Fatalf("SaveNextStepsYAML returned an error for an invalid document: %v", err)
+	}
+	if res.Saved || res.Validation.Valid || res.Validation.EntryCount != 0 {
+		t.Fatalf("result = %+v, want a refused invalid next-steps save", res)
+	}
+	assertFileContent(t, target, validNextStepsYAML)
+	if _, err := os.Stat(target + ".bak"); !os.IsNotExist(err) {
+		t.Error("a backup was created for a save that never happened")
+	}
+}
+
+// TestReadNextStepsYAML returns the saved bytes and treats a missing file as
+// an empty, non-existing document, like ReadRuleYAML does.
+func TestReadNextStepsYAML(t *testing.T) {
+	root := t.TempDir()
+	setUserDefinitionsRoot(t, root)
+
+	doc, err := ReadNextStepsYAML("user")
+	if err != nil {
+		t.Fatalf("ReadNextStepsYAML: %v", err)
+	}
+	if doc.Exists || doc.Content != "" || doc.Path != filepath.Join(root, NextStepsFileName) {
+		t.Errorf("fresh ReadNextStepsYAML = %+v want empty document at next_steps.yaml", doc)
+	}
+	if _, err := SaveNextStepsYAML(validNextStepsYAML, "user"); err != nil {
+		t.Fatalf("SaveNextStepsYAML: %v", err)
+	}
+	doc, err = ReadNextStepsYAML("user")
+	if err != nil {
+		t.Fatalf("ReadNextStepsYAML after save: %v", err)
+	}
+	if !doc.Exists || doc.Content != validNextStepsYAML || doc.Bytes != len(validNextStepsYAML) {
+		t.Errorf("ReadNextStepsYAML after save = %+v, want the saved document verbatim", doc)
+	}
+
+	setSystemDefinitionsRoot(t, t.TempDir())
+	if _, err := ReadNextStepsYAML("bogus"); err == nil {
+		t.Error("ReadNextStepsYAML accepted an unknown scope")
+	}
+	if _, err := SaveNextStepsYAML(validNextStepsYAML, "bogus"); err == nil {
+		t.Error("SaveNextStepsYAML accepted an unknown scope")
+	}
+}
+
+// TestListDefinitionsIncludesNextSteps: the inventory shows the next-steps
+// search paths, its count and its skipped-input diagnostics.
+func TestListDefinitionsIncludesNextSteps(t *testing.T) {
+	wd := withTempWorkingDir(t)
+	root := t.TempDir()
+	setUserDefinitionsRoot(t, root)
+	setSystemDefinitionsRoot(t, t.TempDir())
+	writeNextStepsFile(t, root, validNextStepsYAML)
+	writeNextStepsFile(t, wd, "next_steps:\n  - rule_id: \"custom:bad\"\n    steps:\n      - title: \"t\"\n        command: \"true\"\n        risk: \"read-only\"\n")
+
+	inv := ListDefinitions()
+	if inv.NextStepsCount != 1 {
+		t.Errorf("NextStepsCount = %d, want 1 valid entry across the scopes", inv.NextStepsCount)
+	}
+	var userFile, wdFile bool
+	for _, f := range inv.Files {
+		if f.Kind != KindNextSteps {
+			continue
+		}
+		if f.Scope == ScopeUser && f.Exists && f.NextStepsCount == 1 && f.Writable {
+			userFile = true
+		}
+		if f.Scope == ScopeWorkDir && f.Exists && f.NextStepsCount == 0 && len(f.Diagnostics) > 0 {
+			wdFile = true
+		}
+	}
+	if !userFile {
+		t.Error("inventory does not report the valid user next_steps.yaml")
+	}
+	if !wdFile {
+		t.Error("inventory does not report the invalid workdir next_steps.yaml")
+	}
+	if len(inv.Diagnostics) == 0 || !strings.Contains(inv.Diagnostics[0].Message, "needs title, command and expected") {
+		t.Errorf("inventory diagnostics = %+v, want the invalid next-step entry", inv.Diagnostics)
+	}
+}
+
 // TestTestRulesAgainstReportsMatchesAndEvidence: the dry-run must agree with
 // the real matcher and hand back the evidence line, so a user can see WHY a
 // rule fired.

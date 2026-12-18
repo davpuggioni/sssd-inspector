@@ -44,6 +44,7 @@ export function DefinitionInventoryPanel(props: DefinitionInventoryPanelProps) {
   const rules = listOf(inventory?.rules);
   const diagnostics = listOf(inventory?.diagnostics);
   const hasCatalog = files.some((info) => info.kind === 'catalog');
+  const hasNextSteps = files.some((info) => info.kind === 'next-steps');
 
   return (
     <section className="studio-panel" aria-label="Definition inventory">
@@ -68,6 +69,7 @@ export function DefinitionInventoryPanel(props: DefinitionInventoryPanelProps) {
         <>
           <div className="studio-badges">
             <span className="studio-badge"><strong>{inventory.rule_count}</strong> rules loaded</span>
+            <span className="studio-badge"><strong>{inventory.next_steps_count ?? 0}</strong> next-step entries</span>
             <span className="studio-badge"><strong>{inventory.article_count}</strong> KB articles</span>
             <span className="studio-badge">user root: <code className="studio-path">{inventory.user_root || 'n/a'}</code></span>
             <span className="studio-badge">system root: <code className="studio-path">{inventory.system_root || 'n/a'}</code></span>
@@ -82,6 +84,7 @@ export function DefinitionInventoryPanel(props: DefinitionInventoryPanelProps) {
                 <th>State</th>
                 <th className="num">Rules</th>
                 <th className="num">Articles</th>
+                {hasNextSteps ? <th className="num">Next steps</th> : null}
                 <th className="num">{hasCatalog ? 'Options' : 'Size'}</th>
               </tr>
             </thead>
@@ -92,8 +95,11 @@ export function DefinitionInventoryPanel(props: DefinitionInventoryPanelProps) {
                   <td>{info.kind}</td>
                   <td className="studio-path">{info.path}</td>
                   <td>{fileState(info)}</td>
-                  <td className="num">{info.kind === 'catalog' ? '—' : info.rule_count}</td>
-                  <td className="num">{info.kind === 'catalog' ? '—' : info.article_count}</td>
+                  <td className="num">{info.kind === 'catalog' || info.kind === 'next-steps' ? '—' : info.rule_count}</td>
+                  <td className="num">{info.kind === 'catalog' || info.kind === 'next-steps' ? '—' : info.article_count}</td>
+                  {hasNextSteps ? (
+                    <td className="num">{info.kind === 'next-steps' ? (info.next_steps_count ?? 0) : '—'}</td>
+                  ) : null}
                   <td className="num">
                     {info.kind === 'catalog'
                       ? (info.option_count || (info.exists ? 'unusable' : '—'))

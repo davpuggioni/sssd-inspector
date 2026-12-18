@@ -19,16 +19,19 @@ import {
   OpenDefinitionsRoot,
   OpenDirectoryBrowser,
   OpenFileBrowser,
+  ReadNextStepsYAML,
   ReadRuleYAML,
   SaveCompareJSON,
   SaveCompareTXT,
   SaveHTML,
   SaveJSON,
   SaveLastSession,
+  SaveNextStepsYAML,
   SavePDF,
   SaveTXT,
   SaveRuleYAML,
   TestRulesAgainst,
+  ValidateNextStepsYAML,
   ValidateRuleYAML,
 } from '../../wailsjs/go/main/App';
 import { EventsOn, OnFileDrop } from '../../wailsjs/runtime/runtime';
@@ -224,6 +227,21 @@ export async function readRuleYaml(scope: DefinitionScope): Promise<RuleDocument
 export async function saveRuleYaml(content: string, scope: DefinitionScope): Promise<DefinitionSaveResult> {
   requireBackend();
   return SaveRuleYAML(content, scope);
+}
+
+export async function validateNextStepsYaml(content: string): Promise<RuleValidationResult> {
+  requireBackend();
+  return ValidateNextStepsYAML(content);
+}
+
+export async function readNextStepsYaml(scope: DefinitionScope): Promise<RuleDocument> {
+  requireBackend();
+  return ReadNextStepsYAML(scope);
+}
+
+export async function saveNextStepsYaml(content: string, scope: DefinitionScope): Promise<DefinitionSaveResult> {
+  requireBackend();
+  return SaveNextStepsYAML(content, scope);
 }
 
 export async function testRulesAgainst(targetPath: string): Promise<RuleTestResult> {

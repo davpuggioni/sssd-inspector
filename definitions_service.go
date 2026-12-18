@@ -13,8 +13,9 @@
 //
 //   - ListDefinitions  → "where does it look, what did it find there?"
 //   - ValidateRuleYAML → parseRulesDocument, the loader's own validator
+//   - ValidateNextStepsYAML → parseNextStepsDocument, the loader's validator
 //   - TestRulesAgainst → applyAnalysisRules, the loader's own matcher
-//   - SaveRuleYAML     → refuses invalid YAML, atomic, keeps a .bak
+//   - SaveRuleYAML / SaveNextStepsYAML → refuse invalid YAML, atomic, keep a .bak
 //   - CatalogInfo      → read-only view of the embedded option catalog
 //
 // The GUI bindings live in app_definitions.go (Wails) and the CLI front-end in
@@ -79,6 +80,8 @@ type DefinitionKind string
 const (
 	// KindRules is a rules YAML file/directory.
 	KindRules DefinitionKind = "rules"
+	// KindNextSteps is a next-steps YAML file/directory.
+	KindNextSteps DefinitionKind = "next-steps"
 	// KindKBArticles is a knowledge-base article directory.
 	KindKBArticles DefinitionKind = "kb-articles"
 	// KindCatalog is an option-catalog override file.
@@ -89,14 +92,15 @@ const (
 // whether anything is there, whether the user may write there, and what the
 // inspector found in it. Read-only locations (embedded) report Writable=false.
 type DefinitionFileInfo struct {
-	Path         string          `json:"path"`
-	Kind         DefinitionKind  `json:"kind"`
-	Scope        DefinitionScope `json:"scope"`
-	Exists       bool            `json:"exists"`
-	IsDir        bool            `json:"is_dir"`
-	Writable     bool            `json:"writable"`
-	RuleCount    int             `json:"rule_count"`
-	ArticleCount int             `json:"article_count"`
+	Path           string          `json:"path"`
+	Kind           DefinitionKind  `json:"kind"`
+	Scope          DefinitionScope `json:"scope"`
+	Exists         bool            `json:"exists"`
+	IsDir          bool            `json:"is_dir"`
+	Writable       bool            `json:"writable"`
+	RuleCount      int             `json:"rule_count"`
+	ArticleCount   int             `json:"article_count"`
+	NextStepsCount int             `json:"next_steps_count,omitempty"`
 	// OptionCount is the number of sssd.conf options in a catalog override
 	// (the only kind that carries options).
 	OptionCount int          `json:"option_count,omitempty"`
@@ -126,13 +130,14 @@ func nonNilSlice[T any](s []T) []T {
 }
 
 type DefinitionsInventory struct {
-	UserRoot     string               `json:"user_root"`
-	SystemRoot   string               `json:"system_root"`
-	Files        []DefinitionFileInfo `json:"files"`
-	Rules        []RuleInfo           `json:"rules"`
-	RuleCount    int                  `json:"rule_count"`
-	ArticleCount int                  `json:"article_count"`
-	Diagnostics  []Diagnostic         `json:"diagnostics,omitempty"`
+	UserRoot       string               `json:"user_root"`
+	SystemRoot     string               `json:"system_root"`
+	Files          []DefinitionFileInfo `json:"files"`
+	Rules          []RuleInfo           `json:"rules"`
+	RuleCount      int                  `json:"rule_count"`
+	ArticleCount   int                  `json:"article_count"`
+	NextStepsCount int                  `json:"next_steps_count"`
+	Diagnostics    []Diagnostic         `json:"diagnostics,omitempty"`
 }
 
 // CatalogInfo summarises the embedded SSSD option catalog. It is read-only on
@@ -162,13 +167,15 @@ type CatalogInfo struct {
 	Diagnostics []Diagnostic `json:"diagnostics,omitempty"`
 }
 
-// RuleValidationResult is the verdict on one rules document. Valid is false
-// when the document would be skipped or partially skipped by the loader; the
-// Diagnostics carry the reason and the line.
+// RuleValidationResult is the verdict on one YAML definition document. Valid
+// is false when the document would be skipped or partially skipped by the
+// loader; the Diagnostics carry the reason and the line. RuleCount and Rules
+// describe a rules document, EntryCount a next_steps.yaml document.
 type RuleValidationResult struct {
 	Label       string       `json:"label"`
 	Valid       bool         `json:"valid"`
 	RuleCount   int          `json:"rule_count"`
+	EntryCount  int          `json:"entry_count,omitempty"`
 	Rules       []RuleInfo   `json:"rules,omitempty"`
 	Diagnostics []Diagnostic `json:"diagnostics,omitempty"`
 }
@@ -284,6 +291,11 @@ func ListDefinitions() DefinitionsInventory {
 		inv.Files = append(inv.Files, fi)
 		perLocation = append(perLocation, fi.Diagnostics...)
 	}
+	for _, p := range definitionCandidatePaths(NextStepsFileName, "next_steps") {
+		fi := describeDefinitionPath(p, KindNextSteps)
+		inv.Files = append(inv.Files, fi)
+		perLocation = append(perLocation, fi.Diagnostics...)
+	}
 	for _, d := range externalKBDirs() {
 		fi := describeDefinitionPath(d, KindKBArticles)
 		inv.Files = append(inv.Files, fi)
@@ -304,9 +316,11 @@ func ListDefinitions() DefinitionsInventory {
 	// KB override precedence already applied.
 	infos, ruleDiags := loadAnalysisRuleInfos()
 	articles, kbDiags := loadKBArticlesDiag()
+	nextSteps, nextStepsDiags := loadNextStepCatalog()
 	inv.Rules = nonNilSlice(infos)
 	inv.RuleCount = len(infos)
 	inv.ArticleCount = len(articles)
+	inv.NextStepsCount = len(nextSteps)
 
 	// One deduplicated diagnostic list for the whole inventory: the same file
 	// is reported by the per-location scan and by the aggregate loaders, and
@@ -315,6 +329,7 @@ func ListDefinitions() DefinitionsInventory {
 	report.AddDiagnostics(perLocation)
 	report.AddDiagnostics(embedded.Diagnostics)
 	report.AddDiagnostics(ruleDiags)
+	report.AddDiagnostics(nextStepsDiags)
 	report.AddDiagnostics(kbDiags)
 	inv.Diagnostics = report.Diagnostics
 	return inv
@@ -345,6 +360,10 @@ func describeDefinitionPath(path string, kind DefinitionKind) DefinitionFileInfo
 	case KindRules:
 		infos, diags := loadRulesAt(path)
 		fi.RuleCount = len(infos)
+		fi.Diagnostics = diags
+	case KindNextSteps:
+		entries, diags := loadNextStepsAt(path)
+		fi.NextStepsCount = len(entries)
 		fi.Diagnostics = diags
 	case KindKBArticles:
 		if fi.IsDir {
@@ -423,6 +442,26 @@ func ValidateRuleYAML(content string) RuleValidationResult {
 	return validateRuleYAMLAs(content, "<editor>")
 }
 
+// ValidateNextStepsYAML validates a next_steps.yaml document from the Studio
+// editor through parseNextStepsDocument — the loader's own validator — so the
+// editor cannot disagree with the analysis. Diagnostics are returned inline; a
+// malformed document is a verdict, not an error.
+func ValidateNextStepsYAML(content string) RuleValidationResult {
+	return validateNextStepsYAMLAs(content, "<editor>")
+}
+
+// validateNextStepsYAMLAs is the shared validation entry point for a
+// next_steps document. The label names the editor or the real file path.
+func validateNextStepsYAMLAs(content, label string) RuleValidationResult {
+	entries, diags := parseNextStepsDocument([]byte(content), label)
+	return RuleValidationResult{
+		Label:       label,
+		Valid:       len(diags) == 0,
+		EntryCount:  len(entries),
+		Diagnostics: diags,
+	}
+}
+
 // validateRuleYAMLAs is the shared validation entry point: the Studio passes
 // the "<editor>" label, the CLI gate passes the real file path so the
 // diagnostics point at a file the user can open.
@@ -483,15 +522,29 @@ func ValidateDiscoveredKBArticles() []Diagnostic {
 // interrupted save can never truncate a working rules file, and the previous
 // content is preserved as rules.yaml.bak.
 func SaveRuleYAML(content, scope string) (DefinitionSaveResult, error) {
+	return saveDefinitionYAML(content, scope, "rules.yaml", validateRuleYAMLAs)
+}
+
+// SaveNextStepsYAML validates a next_steps.yaml document with the loader's own
+// parser and writes it to the selected scope. It uses the same refusal rule,
+// atomic replacement and .bak backup as SaveRuleYAML.
+func SaveNextStepsYAML(content, scope string) (DefinitionSaveResult, error) {
+	return saveDefinitionYAML(content, scope, NextStepsFileName, validateNextStepsYAMLAs)
+}
+
+// saveDefinitionYAML is the common save path for a YAML definition document.
+// The validator is the loader's own parser for that document kind, so an
+// invalid file is refused with the same diagnostics the editor shows.
+func saveDefinitionYAML(content, scope, fileName string, validate func(string, string) RuleValidationResult) (DefinitionSaveResult, error) {
 	root, resolved, err := scopeRoot(scope)
 	if err != nil {
-		return DefinitionSaveResult{Validation: validateRuleYAMLAs(content, "<editor>")}, err
+		return DefinitionSaveResult{Validation: validate(content, "<editor>")}, err
 	}
 
 	res := DefinitionSaveResult{
-		Path:       filepath.Join(root, "rules.yaml"),
+		Path:       filepath.Join(root, fileName),
 		Scope:      resolved,
-		Validation: validateRuleYAMLAs(content, filepath.Join(root, "rules.yaml")),
+		Validation: validate(content, filepath.Join(root, fileName)),
 	}
 	if !res.Validation.Valid {
 		return res, nil // refused: the caller renders res.Validation
@@ -516,9 +569,10 @@ func SaveRuleYAML(content, scope string) (DefinitionSaveResult, error) {
 	return res, nil
 }
 
-// RuleDocument is the current content of one rules document, as the editor
-// loads it. Exists is false when the scope has no rules.yaml yet: the Studio
-// then starts from a template instead of showing an error.
+// RuleDocument is the current content of one YAML definition document (rules
+// or next steps), as the editor loads it. Exists is false when the scope has
+// no file yet: the Studio then starts from a template instead of showing an
+// error.
 type RuleDocument struct {
 	Path    string          `json:"path"`
 	Scope   DefinitionScope `json:"scope"`
@@ -529,16 +583,26 @@ type RuleDocument struct {
 
 // ReadRuleYAML returns the rules.yaml of the given scope ("user" or "system")
 // so the Studio opens what is actually in effect instead of an empty editor.
-//
-// A missing file is not an error — that is the normal state of a fresh
-// installation, and the caller needs a document to start editing from. Only a
-// real read failure (permissions, I/O) is reported, and it names the path.
 func ReadRuleYAML(scope string) (RuleDocument, error) {
+	return readDefinitionYAML(scope, "rules.yaml")
+}
+
+// ReadNextStepsYAML returns the next_steps.yaml of the given scope so the
+// Studio opens what is actually in effect instead of an empty editor.
+func ReadNextStepsYAML(scope string) (RuleDocument, error) {
+	return readDefinitionYAML(scope, NextStepsFileName)
+}
+
+// readDefinitionYAML is the common reader for a YAML definition document.
+// A missing file is not an error — that is the normal state of a fresh
+// installation. Only a real read failure (permissions, I/O) is reported, and
+// it names the path.
+func readDefinitionYAML(scope, fileName string) (RuleDocument, error) {
 	root, resolved, err := scopeRoot(scope)
 	if err != nil {
 		return RuleDocument{}, err
 	}
-	doc := RuleDocument{Path: filepath.Join(root, "rules.yaml"), Scope: resolved}
+	doc := RuleDocument{Path: filepath.Join(root, fileName), Scope: resolved}
 	data, readErr := os.ReadFile(doc.Path)
 	if readErr != nil {
 		if os.IsNotExist(readErr) {
@@ -765,6 +829,8 @@ func definitionStatus(f DefinitionFileInfo) string {
 		return "not present"
 	case f.Kind == KindRules:
 		return fmt.Sprintf("%d rule(s)", f.RuleCount)
+	case f.Kind == KindNextSteps:
+		return fmt.Sprintf("%d next step(s)", f.NextStepsCount)
 	case f.Kind == KindCatalog:
 		if len(f.Diagnostics) > 0 {
 			return "unusable"
@@ -807,7 +873,7 @@ func RenderDefinitionsInventory(inv DefinitionsInventory) string {
 		sb.WriteString(fmt.Sprintf("  [%-9s] %-11s %s (%s, %s)\n",
 			f.Scope, f.Kind, f.Path, definitionStatus(f), writableLabel(f.Writable)))
 	}
-	sb.WriteString(fmt.Sprintf("\nLoaded: %d rule(s), %d KB article(s)\n", inv.RuleCount, inv.ArticleCount))
+	sb.WriteString(fmt.Sprintf("\nLoaded: %d rule(s), %d KB article(s), %d next step(s)\n", inv.RuleCount, inv.ArticleCount, inv.NextStepsCount))
 	// Name the catalog in effect: it decides what "valid option" means for
 	// every configuration finding in the report.
 	if cat, res, _ := loadOptionCatalog(); cat != nil {

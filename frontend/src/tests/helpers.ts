@@ -2,7 +2,7 @@
 // tests. The fixtures mirror the generated Wails models, so a test failure
 // means the UI disagrees with the Go payloads.
 import { vi } from 'vitest';
-import type { CatalogInfo, ComparisonReport, DefinitionsInventory, RuleTestResult, RuleValidationResult, ReportData } from '../api/backend';
+import type { CatalogInfo, ComparisonReport, DefinitionSaveResult, DefinitionsInventory, RuleDocument, RuleTestResult, RuleValidationResult, ReportData } from '../api/backend';
 
 /** Minimal ReportData with the fields the report view actually reads. */
 export function makeReport(overrides: Partial<ReportData> = {}): ReportData {
@@ -137,6 +137,7 @@ export function makeInventory(overrides: Partial<DefinitionsInventory> = {}): De
     ],
     rule_count: 1,
     article_count: 0,
+    next_steps_count: 0,
     diagnostics: [],
     ...overrides,
   } as DefinitionsInventory;
@@ -149,6 +150,21 @@ export function makeValidation(valid: boolean): RuleValidationResult {
     rule_count: valid ? 1 : 0,
     rules: [],
     diagnostics: valid ? [] : [{ file: '/home/u/.sssd-inspector/rules.yaml', line: 4, message: 'rule "x": missing patterns or message, skipped', severity: 0 }],
+  } as unknown as RuleValidationResult;
+}
+
+export function makeNextStepsValidation(
+  valid: boolean,
+  entryCount: number,
+  diagnostics: Array<{ file: string; line: number; message: string; severity: number }> = [],
+): RuleValidationResult {
+  return {
+    label: valid ? 'valid' : '<editor>',
+    valid,
+    rule_count: 0,
+    entry_count: entryCount,
+    rules: [],
+    diagnostics,
   } as unknown as RuleValidationResult;
 }
 
@@ -224,6 +240,12 @@ export function mockBackend(overrides: Record<string, unknown> = {}) {
     validateRuleYaml: vi.fn(async () => makeValidation(true)),
     readRuleYaml: vi.fn(async () => ({ path: '/home/u/.sssd-inspector/rules.yaml', scope: 'user', exists: false, bytes: 0, content: '' })),
     saveRuleYaml: vi.fn(async () => ({ path: '/home/u/.sssd-inspector/rules.yaml', scope: 'user', saved: true, bytes: 10, validation: makeValidation(true) })),
+    validateNextStepsYaml: vi.fn(async (): Promise<RuleValidationResult> => makeNextStepsValidation(true, 1)),
+    readNextStepsYaml: vi.fn(async (): Promise<RuleDocument> => ({ path: '/home/u/.sssd-inspector/next_steps.yaml', scope: 'user', exists: false, bytes: 0, content: '' })),
+    saveNextStepsYaml: vi.fn(async (_content: string, scope: string): Promise<DefinitionSaveResult> => ({
+      path: '/home/u/.sssd-inspector/next_steps.yaml', scope, saved: true, bytes: 10,
+      validation: makeNextStepsValidation(true, 1),
+    } as unknown as DefinitionSaveResult)),
     testRulesAgainst: vi.fn(async () => makeDryRun()),
     getCatalogInfo: vi.fn(async () => makeCatalog()),
     openDefinitionsRoot: vi.fn(async () => undefined),

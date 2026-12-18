@@ -128,6 +128,9 @@ function shim() {
     ValidateRuleYAML: ok(valid),
     ReadRuleYAML: ok({ path: '/home/tester/.sssd-inspector/rules.yaml', scope: 'user', exists: true, bytes: 140, content: rulesDoc }),
     SaveRuleYAML: ok({ path: '/home/tester/.sssd-inspector/rules.yaml', scope: 'user', saved: true, bytes: 140, validation: valid }),
+    ValidateNextStepsYAML: ok({ ...valid, rule_count: 0, entry_count: 1 }),
+    ReadNextStepsYAML: ok({ path: '/home/tester/.sssd-inspector/next_steps.yaml', scope: 'user', exists: false, bytes: 0, content: '' }),
+    SaveNextStepsYAML: ok({ path: '/home/tester/.sssd-inspector/next_steps.yaml', scope: 'user', saved: true, bytes: 140, validation: { ...valid, rule_count: 0, entry_count: 1 } }),
     TestRulesAgainst: ok({
       target_path: '/tmp/supportconfig.txz', total: 1, matched: 1,
       outcomes: [{ rule, file: 'sssd.conf', scope: 'user', line: 3, matched: true, evidence: 'ldap_default_authtok = rc4-hmac' }],

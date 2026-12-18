@@ -4,7 +4,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useStatus } from '../hooks/useStatus';
-import { mockBackend, makeCatalog, makeDryRun, makeInventory, makeValidation } from './helpers';
+import { mockBackend, makeCatalog, makeDryRun, makeInventory, makeNextStepsValidation, makeValidation } from './helpers';
 
 const backend = mockBackend();
 vi.mock('../api/backend', () => backend);
@@ -91,6 +91,19 @@ describe('DefinitionsStudio — inventory', () => {
     expect(screen.getByText(/rules loaded/)).toBeInTheDocument();
     expect(screen.queryByText('Loaded rules')).toBeNull();
     expect(screen.getByRole('button', { name: 'Install catalog (user)' })).toBeInTheDocument();
+  });
+
+  it('shows next_steps.yaml locations and their entry count', async () => {
+    backend.listDefinitions.mockResolvedValue(makeInventory({
+      next_steps_count: 1,
+      files: [
+        { path: '/home/u/.sssd-inspector/next_steps.yaml', kind: 'next-steps', scope: 'user', exists: true, is_dir: false, writable: true, rule_count: 0, article_count: 0, next_steps_count: 1, size_bytes: 96 } as unknown as ReturnType<typeof makeInventory>['files'][number],
+      ],
+    }));
+    render(<Studio />);
+    await waitFor(() => expect(screen.getByText('/home/u/.sssd-inspector/next_steps.yaml')).toBeInTheDocument());
+    expect(screen.getByText('next-steps')).toBeInTheDocument();
+    expect(screen.getByText(/next-step entries/)).toBeInTheDocument();
   });
 
   it('survives a completely empty inventory payload', async () => {
@@ -284,6 +297,75 @@ describe('DefinitionsStudio — rule editor', () => {
     const editor = screen.getByLabelText('rules.yaml') as HTMLTextAreaElement;
     expect(editor.value).toContain('rules:');
     expect(editor.value).toContain('severity: warning');
+  });
+});
+
+describe('DefinitionsStudio — next steps editor', () => {
+  const switchToNextSteps = async (user: ReturnType<typeof userEvent.setup>) => {
+    render(<Studio />);
+    await waitFor(() => expect(backend.readRuleYaml).toHaveBeenCalledWith('user'));
+    await user.click(screen.getByRole('radio', { name: /Next steps \(next_steps\.yaml\)/ }));
+    await waitFor(() => expect(backend.readNextStepsYaml).toHaveBeenCalledWith('user'));
+  };
+
+  it('loads next_steps.yaml when next steps is selected', async () => {
+    backend.readNextStepsYaml.mockResolvedValue({
+      path: '/home/u/.sssd-inspector/next_steps.yaml',
+      scope: 'user',
+      exists: true,
+      bytes: 15,
+      content: 'next_steps: []\n',
+    });
+    const user = userEvent.setup();
+    await switchToNextSteps(user);
+    const editor = await screen.findByLabelText('next_steps.yaml') as HTMLTextAreaElement;
+    expect(editor.value).toBe('next_steps: []\n');
+    expect(screen.getByText(/Editing .*next_steps\.yaml/)).toBeInTheDocument();
+  });
+
+  it('validates next_steps through the Go validator and shows the entry count', async () => {
+    backend.validateNextStepsYaml.mockResolvedValue(makeNextStepsValidation(false, 0, [
+      { file: '<editor>', line: 7, message: 'next steps for rule "custom:x": step #1 has invalid risk "danger", skipped', severity: 0 },
+    ]));
+    const user = userEvent.setup();
+    await switchToNextSteps(user);
+    await user.click(screen.getByRole('button', { name: 'Validate' }));
+    await waitFor(() => expect(screen.getByTestId('rule-verdict')).toHaveTextContent('Not valid'));
+    expect(screen.getByTestId('rule-verdict')).toHaveTextContent('0 next-step entry(ies) would load');
+    expect(screen.getByText(/invalid risk/)).toBeInTheDocument();
+  });
+
+  it('saves next_steps.yaml and refreshes the inventory', async () => {
+    backend.readNextStepsYaml.mockResolvedValue({
+      path: '/home/u/.sssd-inspector/next_steps.yaml',
+      scope: 'user',
+      exists: true,
+      bytes: 16,
+      content: 'next_steps: []\n\n',
+    });
+    const user = userEvent.setup();
+    render(<Studio />);
+    await waitFor(() => expect(backend.readRuleYaml).toHaveBeenCalledWith('user'));
+    await user.click(screen.getByRole('radio', { name: /Next steps \(next_steps\.yaml\)/ }));
+    await waitFor(() => expect(backend.readNextStepsYaml).toHaveBeenCalledWith('user'));
+    const callsBefore = backend.listDefinitions.mock.calls.length;
+
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(backend.saveNextStepsYaml).toHaveBeenCalledWith('next_steps: []\n\n', 'user'));
+    expect(backend.saveRuleYaml).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByTestId('save-result')).toHaveTextContent('next_steps.yaml'));
+    await waitFor(() => expect(backend.listDefinitions.mock.calls.length).toBeGreaterThan(callsBefore));
+  });
+
+  it('inserts a valid next-steps starter document', async () => {
+    const user = userEvent.setup();
+    await switchToNextSteps(user);
+    await user.click(screen.getByRole('button', { name: 'Insert template' }));
+    const editor = screen.getByLabelText('next_steps.yaml') as HTMLTextAreaElement;
+    expect(editor.value).toContain('next_steps:');
+    expect(editor.value).toContain('rule_id:');
+    expect(editor.value).toContain('risk: "read-only"');
   });
 });
 

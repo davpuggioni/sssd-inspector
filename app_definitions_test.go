@@ -38,6 +38,13 @@ func TestAppDefinitionsBindings(t *testing.T) {
 		t.Errorf("ValidateRuleYAML(wrong top-level key) = %+v, want an invalid verdict", res)
 	}
 
+	if res := app.ValidateNextStepsYAML(validNextStepsYAML); !res.Valid || res.EntryCount != 1 {
+		t.Errorf("ValidateNextStepsYAML(valid) = %+v, want a valid single-entry verdict", res)
+	}
+	if res := app.ValidateNextStepsYAML("next_steps:\n  - rule_id: \"x\"\n    steps:\n      - command: \"echo <password>\"\n"); res.Valid {
+		t.Errorf("ValidateNextStepsYAML(invalid) = %+v, want an invalid verdict", res)
+	}
+
 	userRoot := t.TempDir()
 	setUserDefinitionsRoot(t, userRoot)
 	// A distinct rule name and pattern: the fixture rule (working directory) and
@@ -57,6 +64,28 @@ func TestAppDefinitionsBindings(t *testing.T) {
 	}
 	if refused.Saved || refused.Validation.Valid {
 		t.Errorf("SaveRuleYAML(invalid) = %+v, want Saved=false with an invalid verdict", refused)
+	}
+
+	nextSave, err := app.SaveNextStepsYAML(validNextStepsYAML, "user")
+	if err != nil {
+		t.Fatalf("SaveNextStepsYAML: %v", err)
+	}
+	if !nextSave.Saved || nextSave.Path != filepath.Join(userRoot, NextStepsFileName) || nextSave.Validation.EntryCount != 1 {
+		t.Fatalf("SaveNextStepsYAML = %+v, want a saved next_steps.yaml", nextSave)
+	}
+	nextDoc, err := app.ReadNextStepsYAML("user")
+	if err != nil {
+		t.Fatalf("ReadNextStepsYAML: %v", err)
+	}
+	if !nextDoc.Exists || nextDoc.Content != validNextStepsYAML {
+		t.Errorf("ReadNextStepsYAML = %+v, want the saved content", nextDoc)
+	}
+	nextRefused, err := app.SaveNextStepsYAML("next_steps:\n  - rule_id: \"\"\n    steps: []\n", "user")
+	if err != nil {
+		t.Fatalf("SaveNextStepsYAML(invalid) returned an error instead of a verdict: %v", err)
+	}
+	if nextRefused.Saved || nextRefused.Validation.Valid {
+		t.Errorf("SaveNextStepsYAML(invalid) = %+v, want Saved=false with an invalid verdict", nextRefused)
 	}
 
 	supportconfig := t.TempDir()

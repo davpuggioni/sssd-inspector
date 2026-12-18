@@ -5,22 +5,26 @@
 import type { RuleValidationResult } from '../../api/backend';
 import { SCOPE_SYSTEM, SCOPE_USER } from '../../api/backend';
 import { listOf } from '../../utils/payload';
-import type { RuleEditorApi } from '../../hooks/useRuleEditor';
+import type { DefinitionDocumentKind, RuleEditorApi } from '../../hooks/useRuleEditor';
 import { SCHEMA_HELP } from './rulesTemplate';
+import { NEXT_STEPS_SCHEMA_HELP } from './nextStepsTemplate';
 
 export interface RuleEditorPanelProps {
   editor: RuleEditorApi;
 }
 
-function ValidationVerdict({ verdict }: { verdict: RuleValidationResult }) {
+function ValidationVerdict({ verdict, docKind }: { verdict: RuleValidationResult; docKind: DefinitionDocumentKind }) {
   const diagnostics = listOf(verdict.diagnostics);
+  const count = docKind === 'nextSteps'
+    ? `${verdict.entry_count ?? 0} next-step entry(ies)`
+    : `${verdict.rule_count} rule(s)`;
   return (
     <div
       className={`studio-verdict ${verdict.valid ? 'studio-verdict-valid' : 'studio-verdict-invalid'}`}
       data-testid="rule-verdict"
     >
       <strong>{verdict.valid ? 'Valid' : 'Not valid'}</strong> — {verdict.label},{' '}
-      {verdict.rule_count} rule(s) would load.
+      {count} would load.
       {diagnostics.length > 0 ? (
         <ul className="studio-diagnostics">
           {diagnostics.map((diag, index) => (
@@ -37,11 +41,14 @@ function ValidationVerdict({ verdict }: { verdict: RuleValidationResult }) {
 
 export function RuleEditorPanel({ editor }: RuleEditorPanelProps) {
   const {
+    docKind, setDocKind,
     content, setContent, scope, setScope, docPath, docExists, docLoading, dirty,
     loadDocument, insertTemplate, validation, validating, validate, saveResult, saving, save,
   } = editor;
 
   const verdict = validation ?? saveResult?.validation ?? null;
+  const fileName = docKind === 'nextSteps' ? 'next_steps.yaml' : 'rules.yaml';
+  const schemaHelp = docKind === 'nextSteps' ? NEXT_STEPS_SCHEMA_HELP : SCHEMA_HELP;
 
   return (
     <section className="studio-panel" aria-label="Rule editor">
@@ -69,6 +76,29 @@ export function RuleEditorPanel({ editor }: RuleEditorPanelProps) {
         </button>
       </div>
 
+      <div className="studio-scope" role="radiogroup" aria-label="Definition document">
+        <label>
+          <input
+            type="radio"
+            name="definition-document"
+            value="rules"
+            checked={docKind === 'rules'}
+            onChange={() => setDocKind('rules')}
+          />{' '}
+          Rules (rules.yaml)
+        </label>
+        <label>
+          <input
+            type="radio"
+            name="definition-document"
+            value="nextSteps"
+            checked={docKind === 'nextSteps'}
+            onChange={() => setDocKind('nextSteps')}
+          />{' '}
+          Next steps (next_steps.yaml)
+        </label>
+      </div>
+
       <div className="studio-scope" role="radiogroup" aria-label="Definition scope">
         <label>
           <input
@@ -93,18 +123,20 @@ export function RuleEditorPanel({ editor }: RuleEditorPanelProps) {
       </div>
 
       <div className="studio-field">
-        <label htmlFor="rulesEditor">rules.yaml</label>
+        <label htmlFor="definitionEditor">{fileName}</label>
         <textarea
-          id="rulesEditor"
+          id="definitionEditor"
           className="studio-editor"
           spellCheck={false}
           value={content}
-          placeholder={'rules:\n  - name: "my-rule"\n    severity: warning\n    patterns: ["…"]\n    message: "…"\n'}
+          placeholder={docKind === 'nextSteps'
+            ? 'next_steps:\n  - rule_id: "my-rule"\n    steps:\n      - title: "…"\n        command: "…"\n        risk: "read-only"\n        expected: "…"\n'
+            : 'rules:\n  - name: "my-rule"\n    severity: warning\n    patterns: ["…"]\n    message: "…"\n'}
           onChange={(event) => setContent(event.target.value)}
         />
       </div>
 
-      {verdict !== null ? <ValidationVerdict verdict={verdict} /> : null}
+      {verdict !== null ? <ValidationVerdict verdict={verdict} docKind={docKind} /> : null}
 
       {saveResult?.saved ? (
         <div className="studio-verdict studio-verdict-valid" data-testid="save-result">
@@ -125,7 +157,7 @@ export function RuleEditorPanel({ editor }: RuleEditorPanelProps) {
               </tr>
             </thead>
             <tbody>
-              {SCHEMA_HELP.map((entry) => (
+              {schemaHelp.map((entry) => (
                 <tr key={entry.field}>
                   <td><code>{entry.field}</code></td>
                   <td>{entry.required ? 'yes' : 'no'}</td>

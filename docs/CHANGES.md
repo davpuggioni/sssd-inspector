@@ -11,6 +11,11 @@
   same defect stays unchanged across runs; the window shows a readable ID.
 * **YAML next-step catalog**: `next_steps.yaml` adds or overrides next steps
   without recompilation, with fail-safe validation and diagnostics.
+* **Definitions Studio next steps editor**: the Studio now edits, validates and
+  saves `next_steps.yaml` in the user or system scope with the loader's own
+  parser, shows next-step counts and locations in the inventory, and keeps the
+  previous file as `.bak`. New `ValidateNextStepsYAML`, `ReadNextStepsYAML` and
+  `SaveNextStepsYAML` methods mirror the rules ones, with Go and UI tests.
 * **More log coverage**: SLES `warn.txt`, gssproxy and KCM failures, and fatal
   log lines now produce findings and timeline events; gssproxy and KCM share
   the existing explanation logic.

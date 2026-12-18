@@ -821,6 +821,7 @@ export namespace main {
 	    writable: boolean;
 	    rule_count: number;
 	    article_count: number;
+	    next_steps_count?: number;
 	    option_count?: number;
 	    size_bytes?: number;
 	    mod_time?: string;
@@ -840,6 +841,7 @@ export namespace main {
 	        this.writable = source["writable"];
 	        this.rule_count = source["rule_count"];
 	        this.article_count = source["article_count"];
+	        this.next_steps_count = source["next_steps_count"];
 	        this.option_count = source["option_count"];
 	        this.size_bytes = source["size_bytes"];
 	        this.mod_time = source["mod_time"];
@@ -904,6 +906,7 @@ export namespace main {
 	    label: string;
 	    valid: boolean;
 	    rule_count: number;
+	    entry_count?: number;
 	    rules?: RuleInfo[];
 	    diagnostics?: Diagnostic[];
 	
@@ -916,6 +919,7 @@ export namespace main {
 	        this.label = source["label"];
 	        this.valid = source["valid"];
 	        this.rule_count = source["rule_count"];
+	        this.entry_count = source["entry_count"];
 	        this.rules = this.convertValues(source["rules"], RuleInfo);
 	        this.diagnostics = this.convertValues(source["diagnostics"], Diagnostic);
 	    }
@@ -985,6 +989,7 @@ export namespace main {
 	    rules: RuleInfo[];
 	    rule_count: number;
 	    article_count: number;
+	    next_steps_count: number;
 	    diagnostics?: Diagnostic[];
 	
 	    static createFrom(source: any = {}) {
@@ -999,6 +1004,7 @@ export namespace main {
 	        this.rules = this.convertValues(source["rules"], RuleInfo);
 	        this.rule_count = source["rule_count"];
 	        this.article_count = source["article_count"];
+	        this.next_steps_count = source["next_steps_count"];
 	        this.diagnostics = this.convertValues(source["diagnostics"], Diagnostic);
 	    }
 	
