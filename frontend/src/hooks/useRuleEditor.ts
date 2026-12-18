@@ -58,6 +58,15 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+interface EditorDraft {
+  content: string;
+  loaded: string;
+}
+
+function draftKey(scope: DefinitionScope, kind: DefinitionDocumentKind): string {
+  return `${scope}:${kind}`;
+}
+
 export function useRuleEditor(status: StatusApi, options: RuleEditorOptions): RuleEditorApi {
   const { show } = status;
   const [docKind, setDocKindState] = useState<DefinitionDocumentKind>('rules');
@@ -75,78 +84,99 @@ export function useRuleEditor(status: StatusApi, options: RuleEditorOptions): Ru
   const loadedRef = useRef('');
   // Monotonic request id: a response from an older document or scope is ignored.
   const loadSeq = useRef(0);
+  // Unsaved text per scope and document, so switching away and back keeps it.
+  const draftsRef = useRef<Record<string, EditorDraft>>({});
 
-  const beginTargetSwitch = useCallback(() => {
+  const switchTarget = useCallback((kind: DefinitionDocumentKind, nextScope: DefinitionScope) => {
+    const currentKey = draftKey(scope, docKind);
+    if (content !== loadedRef.current) {
+      draftsRef.current[currentKey] = { content, loaded: loadedRef.current };
+    } else {
+      delete draftsRef.current[currentKey];
+    }
+
     loadSeq.current += 1;
     setDocLoading(true);
-    // Do not show or save the previous document while the new one loads.
-    loadedRef.current = '';
-    setContent('');
     setDocPath('');
     setDocExists(false);
     setValidation(null);
     setSaveResult(null);
-  }, []);
+    setDocKindState(kind);
+    setScopeState(nextScope);
 
-  const confirmDiscard = useCallback(() => (
-    content === loadedRef.current
-      || window.confirm('Discard unsaved changes to the current document?')
-  ), [content]);
+    const draft = draftsRef.current[draftKey(nextScope, kind)];
+    if (draft) {
+      loadedRef.current = draft.loaded;
+      setContent(draft.content);
+    } else {
+      loadedRef.current = '';
+      setContent('');
+    }
+  }, [content, docKind, scope]);
 
   const setDocKind = useCallback((kind: DefinitionDocumentKind) => {
-    if (kind === docKind || !confirmDiscard()) {
+    if (kind === docKind) {
       return;
     }
-    beginTargetSwitch();
-    setDocKindState(kind);
-  }, [beginTargetSwitch, confirmDiscard, docKind]);
+    switchTarget(kind, scope);
+  }, [docKind, scope, switchTarget]);
 
   const setScope = useCallback((next: DefinitionScope) => {
-    if (next === scope || !confirmDiscard()) {
+    if (next === scope) {
       return;
     }
-    beginTargetSwitch();
-    setScopeState(next);
-  }, [beginTargetSwitch, confirmDiscard, scope]);
+    switchTarget(docKind, next);
+  }, [docKind, scope, switchTarget]);
 
-  const loadDocument = useCallback(() => {
-    const { fileName } = DOCUMENTS[docKind];
+  const readDocument = useCallback((kind: DefinitionDocumentKind, targetScope: DefinitionScope, keepDraft: boolean) => {
+    const { fileName } = DOCUMENTS[kind];
     const requestId = ++loadSeq.current;
     void (async () => {
       setDocLoading(true);
       setValidation(null);
       setSaveResult(null);
       try {
-        const doc = docKind === 'nextSteps'
-          ? await backend.readNextStepsYaml(scope)
-          : await backend.readRuleYaml(scope);
+        const doc = kind === 'nextSteps'
+          ? await backend.readNextStepsYaml(targetScope)
+          : await backend.readRuleYaml(targetScope);
         if (requestId !== loadSeq.current) {
           return;
         }
+        const key = draftKey(targetScope, kind);
+        if (!keepDraft) {
+          delete draftsRef.current[key];
+        }
         setDocPath(doc.path);
         setDocExists(doc.exists);
-        const next = doc.exists ? doc.content : '';
-        loadedRef.current = next;
-        setContent(next);
-        if (!doc.exists) {
-          show(`No ${fileName} in the ${scope} scope yet — starting from an empty document.`, 'info');
+        const disk = doc.exists ? doc.content : '';
+        const draft = keepDraft ? draftsRef.current[key] : undefined;
+        loadedRef.current = disk;
+        setContent(draft ? draft.content : disk);
+        if (!doc.exists && !draft) {
+          show(`No ${fileName} in the ${targetScope} scope yet — starting from an empty document.`, 'info');
         }
       } catch (err) {
         if (requestId !== loadSeq.current) {
           return;
         }
-        show(`Cannot read the ${scope} ${fileName}: ${errorText(err)}`, 'error');
+        show(`Cannot read the ${targetScope} ${fileName}: ${errorText(err)}`, 'error');
       } finally {
         if (requestId === loadSeq.current) {
           setDocLoading(false);
         }
       }
     })();
-  }, [docKind, scope, show]);
+  }, [show]);
 
-  // Reload when the scope changes: the editor must never show one scope's
+  // Reload when the target changes: the editor must never show one scope's
   // document while a Save would write it into the other.
-  useEffect(loadDocument, [loadDocument]);
+  useEffect(() => {
+    readDocument(docKind, scope, true);
+  }, [docKind, readDocument, scope]);
+
+  const loadDocument = useCallback(() => {
+    readDocument(docKind, scope, false);
+  }, [docKind, readDocument, scope]);
 
   const insertTemplate = useCallback(() => {
     const template = DOCUMENTS[docKind].template;
@@ -186,6 +216,7 @@ export function useRuleEditor(status: StatusApi, options: RuleEditorOptions): Ru
         setSaveResult(result);
         if (result.saved) {
           loadedRef.current = content;
+          delete draftsRef.current[draftKey(scope, docKind)];
           setDocExists(true);
           show(`Saved ${result.path} (${result.bytes} bytes)`, 'success');
           options.onSaved();

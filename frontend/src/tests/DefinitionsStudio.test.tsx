@@ -299,25 +299,7 @@ describe('DefinitionsStudio — rule editor', () => {
     expect(editor.value).toContain('severity: warning');
   });
 
-  it('keeps unsaved edits when a scope switch is cancelled', async () => {
-    const user = userEvent.setup();
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
-    render(<Studio />);
-    const editor = await screen.findByLabelText('rules.yaml') as HTMLTextAreaElement;
-    await waitFor(() => expect(editor.value).toBe('rules:\n  - name: "x"\n'));
-
-    await user.clear(editor);
-    await user.type(editor, 'rules: edited');
-    await user.click(screen.getByRole('radio', { name: /System/ }));
-
-    expect(confirm).toHaveBeenCalledWith('Discard unsaved changes to the current document?');
-    expect(backend.readRuleYaml).not.toHaveBeenCalledWith('system');
-    expect(editor.value).toBe('rules: edited');
-    expect((screen.getByRole('radio', { name: /User/ }) as HTMLInputElement).checked).toBe(true);
-    confirm.mockRestore();
-  });
-
-  it('discards unsaved edits after confirming a document switch', async () => {
+  it('keeps an unsaved rules.yaml draft across document switches', async () => {
     const user = userEvent.setup();
     backend.readNextStepsYaml.mockResolvedValue({
       path: '/home/u/.sssd-inspector/next_steps.yaml',
@@ -326,20 +308,59 @@ describe('DefinitionsStudio — rule editor', () => {
       bytes: 15,
       content: 'next_steps: []\n',
     });
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     render(<Studio />);
     const editor = await screen.findByLabelText('rules.yaml') as HTMLTextAreaElement;
     await waitFor(() => expect(editor.value).toBe('rules:\n  - name: "x"\n'));
 
     await user.clear(editor);
-    await user.type(editor, 'rules: edited');
+    await user.type(editor, 'rules: draft');
     await user.click(screen.getByRole('radio', { name: /Next steps \(next_steps\.yaml\)/ }));
-
-    expect(confirm).toHaveBeenCalledWith('Discard unsaved changes to the current document?');
-    await waitFor(() => expect(backend.readNextStepsYaml).toHaveBeenCalledWith('user'));
     const nextEditor = await screen.findByLabelText('next_steps.yaml') as HTMLTextAreaElement;
     await waitFor(() => expect(nextEditor.value).toBe('next_steps: []\n'));
-    confirm.mockRestore();
+
+    await user.click(screen.getByRole('radio', { name: /Rules \(rules\.yaml\)/ }));
+    const rulesEditor = await screen.findByLabelText('rules.yaml') as HTMLTextAreaElement;
+    await waitFor(() => expect(backend.readRuleYaml).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(rulesEditor.value).toBe('rules: draft'));
+    expect(screen.getByText(/unsaved changes/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(backend.saveRuleYaml).toHaveBeenCalledWith('rules: draft', 'user'));
+  });
+
+  it('keeps an unsaved rules.yaml draft across scope switches', async () => {
+    const user = userEvent.setup();
+    const userDoc = {
+      path: '/home/u/.sssd-inspector/rules.yaml',
+      scope: 'user',
+      exists: true,
+      bytes: 25,
+      content: 'rules:\n  - name: "user"\n',
+    };
+    const systemDoc = {
+      path: '/etc/sssd-inspector/rules.yaml',
+      scope: 'system',
+      exists: true,
+      bytes: 27,
+      content: 'rules:\n  - name: "system"\n',
+    };
+    backend.readRuleYaml
+      .mockResolvedValueOnce(userDoc)
+      .mockResolvedValueOnce(systemDoc)
+      .mockResolvedValueOnce(userDoc);
+    render(<Studio />);
+    const editor = await screen.findByLabelText('rules.yaml') as HTMLTextAreaElement;
+    await waitFor(() => expect(editor.value).toBe(userDoc.content));
+
+    await user.clear(editor);
+    await user.type(editor, 'rules: draft');
+    await user.click(screen.getByRole('radio', { name: /System/ }));
+    await waitFor(() => expect(editor.value).toBe(systemDoc.content));
+
+    await user.click(screen.getByRole('radio', { name: /User/ }));
+    await waitFor(() => expect(backend.readRuleYaml).toHaveBeenLastCalledWith('user'));
+    await waitFor(() => expect(editor.value).toBe('rules: draft'));
+    expect(screen.getByText(/unsaved changes/)).toBeInTheDocument();
   });
 });
 
