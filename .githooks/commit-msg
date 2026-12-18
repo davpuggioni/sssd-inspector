@@ -1,0 +1,10 @@
+#!/bin/sh
+# Reject commit messages that add AI attribution footers.
+msg_file="$1"
+ai_names='codebuff|claude|chatgpt|openai|copilot|cursor|aider|gemini|anthropic|assistant|bot'
+
+if grep -qiE "^[[:space:]]*(🤖[[:space:]]*)?(generated|written|created)[[:space:]]+(with|by)[[:space:]]+.*($ai_names|ai([[:space:]]|$))" "$msg_file" ||
+   grep -qiE "^[[:space:]]*co-authored-by:[[:space:]]*.*($ai_names|ai([[:space:]]|<|$))" "$msg_file"; then
+    echo "commit-msg: AI attribution footers are not allowed in commit messages" >&2
+    exit 1
+fi
