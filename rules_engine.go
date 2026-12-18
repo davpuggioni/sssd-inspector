@@ -126,29 +126,29 @@ func yamlSequenceLines(content []byte, key string) []int {
 	return nil
 }
 
-// ruleCandidatePaths returns every rules file/directory location to scan,
-// in discovery order: next to the executable, the working directory (both
-// historical), then the system-wide and per-user definition roots that match
-// the config.yaml search convention. Duplicate locations (the executable's
-// own directory when it IS the working directory) are collapsed by absolute
-// path so one file is never loaded twice.
-func ruleCandidatePaths() []string {
+// definitionCandidatePaths returns every discovery location for one
+// definition kind, in order: next to the executable, the working directory
+// (both historical), then the system-wide and per-user definition roots. Each
+// location yields the named file and the named directory. Duplicate locations
+// (the executable's own directory when it IS the working directory) are
+// collapsed by absolute path so one file is never loaded twice.
+func definitionCandidatePaths(fileName, dirName string) []string {
 	var raw []string
 	if exePath, err := os.Executable(); err == nil {
 		base := filepath.Dir(exePath)
 		raw = append(raw,
-			filepath.Join(base, "rules.yaml"),
-			filepath.Join(base, "rules"),
+			filepath.Join(base, fileName),
+			filepath.Join(base, dirName),
 		)
 	}
-	raw = append(raw, "rules.yaml", "rules")
+	raw = append(raw, fileName, dirName)
 	for _, root := range []string{systemDefinitionsRoot(), userDefinitionsRoot()} {
 		if root == "" {
 			continue
 		}
 		raw = append(raw,
-			filepath.Join(root, "rules.yaml"),
-			filepath.Join(root, "rules"),
+			filepath.Join(root, fileName),
+			filepath.Join(root, dirName),
 		)
 	}
 
@@ -166,6 +166,11 @@ func ruleCandidatePaths() []string {
 		paths = append(paths, p)
 	}
 	return paths
+}
+
+// ruleCandidatePaths returns every rules file/directory location to scan.
+func ruleCandidatePaths() []string {
+	return definitionCandidatePaths("rules.yaml", "rules")
 }
 
 // RuleInfo pairs one parsed rule with the definition file it came from.
@@ -210,6 +215,11 @@ var yamlTypeNames = strings.NewReplacer(
 	"into main.analysisRulesFile", "into a rules document (expected a top-level \"rules\" list)",
 	"into []main.AnalysisRule", "into a list of rules",
 	"into main.AnalysisRule", "into a rule mapping",
+	"into main.nextStepsFile", "into a next steps document (expected a top-level \"next_steps\" list)",
+	"into []main.nextStepsEntry", "into a list of next step entries",
+	"into main.nextStepsEntry", "into a next step entry mapping",
+	"into []main.RemediationStep", "into a list of steps",
+	"into main.RemediationStep", "into a step mapping",
 	"into []string", "into a list of lines of text",
 	"into string", "into a single line of text",
 	"into int", "into a whole number",
@@ -240,35 +250,12 @@ func friendlyYAMLError(err error) string {
 // mistake (the shipped rules/example.yaml is written that way), so it is
 // deliberately NOT flagged.
 func rulesDocumentCheck(content []byte) (string, error) {
-	var root yaml.Node
-	if err := yaml.Unmarshal(content, &root); err != nil {
-		return "", err
-	}
-	if len(root.Content) == 0 {
-		return "", nil
-	}
-	doc := root.Content[0]
-	if doc.Kind != yaml.MappingNode {
-		return fmt.Sprintf("expected a mapping with a top-level \"rules\" list, found %s", yamlKindName(doc.Kind)), nil
-	}
-
-	var otherKeys []string
-	var rulesNode *yaml.Node
-	for i := 0; i+1 < len(doc.Content); i += 2 {
-		if key, val := doc.Content[i], doc.Content[i+1]; key.Value == "rules" {
-			rulesNode = val
-		} else {
-			otherKeys = append(otherKeys, key.Value)
-		}
+	rulesNode, issue, err := yamlTopLevelSequence(content, "rules")
+	if err != nil || issue != "" {
+		return issue, err
 	}
 	if rulesNode == nil {
-		if len(otherKeys) == 0 {
-			return "", nil // an empty mapping declares no rules: valid, just empty
-		}
-		return fmt.Sprintf("no top-level \"rules\" list found (top-level keys: %s)", strings.Join(otherKeys, ", ")), nil
-	}
-	if rulesNode.Kind != yaml.SequenceNode {
-		return fmt.Sprintf("the top-level \"rules\" value must be a list, found %s", yamlKindName(rulesNode.Kind)), nil
+		return "", nil
 	}
 	for i, item := range rulesNode.Content {
 		// Aliases (*anchor) are resolved by the decoder, so they are accepted.
@@ -278,6 +265,44 @@ func rulesDocumentCheck(content []byte) (string, error) {
 		}
 	}
 	return "", nil
+}
+
+// yamlTopLevelSequence walks the raw YAML and returns the top-level sequence
+// under key, or a human-readable issue when the document cannot yield a list
+// there ("" and a nil node for an empty mapping, which is valid but empty).
+// A syntax error is returned as err.
+func yamlTopLevelSequence(content []byte, key string) (*yaml.Node, string, error) {
+	var root yaml.Node
+	if err := yaml.Unmarshal(content, &root); err != nil {
+		return nil, "", err
+	}
+	if len(root.Content) == 0 {
+		return nil, "", nil
+	}
+	doc := root.Content[0]
+	if doc.Kind != yaml.MappingNode {
+		return nil, fmt.Sprintf("expected a mapping with a top-level %q list, found %s", key, yamlKindName(doc.Kind)), nil
+	}
+
+	var otherKeys []string
+	var node *yaml.Node
+	for i := 0; i+1 < len(doc.Content); i += 2 {
+		if k, val := doc.Content[i], doc.Content[i+1]; k.Value == key {
+			node = val
+		} else {
+			otherKeys = append(otherKeys, k.Value)
+		}
+	}
+	if node == nil {
+		if len(otherKeys) == 0 {
+			return nil, "", nil
+		}
+		return nil, fmt.Sprintf("no top-level %q list found (top-level keys: %s)", key, strings.Join(otherKeys, ", ")), nil
+	}
+	if node.Kind != yaml.SequenceNode {
+		return nil, fmt.Sprintf("the top-level %q value must be a list, found %s", key, yamlKindName(node.Kind)), nil
+	}
+	return node, "", nil
 }
 
 // compileRegexPatterns compiles the patterns of a pattern_type: regex rule with

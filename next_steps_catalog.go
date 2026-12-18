@@ -23,7 +23,6 @@ package main
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -44,43 +43,23 @@ type nextStepsFile struct {
 	NextSteps []nextStepsEntry `yaml:"next_steps"`
 }
 
-// nextStepCandidatePaths returns the next-steps catalog locations in discovery
-// order, mirroring ruleCandidatePaths: next to the executable, the working
-// directory, then the system-wide and per-user definition roots.
-func nextStepCandidatePaths() []string {
-	var raw []string
-	if exePath, err := os.Executable(); err == nil {
-		base := filepath.Dir(exePath)
-		raw = append(raw,
-			filepath.Join(base, NextStepsFileName),
-			filepath.Join(base, "next_steps"),
-		)
+// nextStepsDocumentCheck walks the raw YAML before decoding and reports a
+// missing or wrong top-level list instead of silently loading zero entries.
+func nextStepsDocumentCheck(content []byte) (string, error) {
+	node, issue, err := yamlTopLevelSequence(content, "next_steps")
+	if err != nil || issue != "" {
+		return issue, err
 	}
-	raw = append(raw, NextStepsFileName, "next_steps")
-	for _, root := range []string{systemDefinitionsRoot(), userDefinitionsRoot()} {
-		if root == "" {
-			continue
-		}
-		raw = append(raw,
-			filepath.Join(root, NextStepsFileName),
-			filepath.Join(root, "next_steps"),
-		)
+	if node == nil {
+		return "", nil
 	}
-
-	seen := make(map[string]bool, len(raw))
-	paths := make([]string, 0, len(raw))
-	for _, p := range raw {
-		key := p
-		if abs, err := filepath.Abs(p); err == nil {
-			key = abs
+	for i, item := range node.Content {
+		if item.Kind != yaml.MappingNode && item.Kind != yaml.AliasNode {
+			return fmt.Sprintf("next step entry #%d (line %d) must be a mapping with rule_id and steps; found %s",
+				i+1, item.Line, yamlKindName(item.Kind)), nil
 		}
-		if seen[key] {
-			continue
-		}
-		seen[key] = true
-		paths = append(paths, p)
 	}
-	return paths
+	return "", nil
 }
 
 // nextStepPlaceholdersValid reports whether command uses only the placeholders
@@ -98,6 +77,19 @@ func nextStepPlaceholdersValid(command string) bool {
 // risk value or an unknown placeholder is skipped with a diagnostic, so a
 // broken entry cannot silently replace a working catalog entry.
 func parseNextStepsDocument(content []byte, label string) (map[string][]RemediationStep, []Diagnostic) {
+	structuralIssue, syntaxErr := nextStepsDocumentCheck(content)
+	if syntaxErr != nil {
+		return nil, []Diagnostic{{
+			File:     label,
+			Line:     yamlErrorLine(syntaxErr),
+			Message:  fmt.Sprintf("invalid next steps file: %s", friendlyYAMLError(syntaxErr)),
+			Severity: SevWarning,
+		}}
+	}
+	if structuralIssue != "" {
+		return nil, []Diagnostic{{File: label, Message: structuralIssue, Severity: SevWarning}}
+	}
+
 	var doc nextStepsFile
 	if err := yaml.Unmarshal(content, &doc); err != nil {
 		return nil, []Diagnostic{{
@@ -138,8 +130,11 @@ func parseNextStepsDocument(content []byte, label string) (map[string][]Remediat
 			})
 			continue
 		}
+		steps := append([]RemediationStep(nil), entry.Steps...)
 		invalid := ""
-		for j, step := range entry.Steps {
+		for j := range steps {
+			steps[j].Risk = strings.ToLower(strings.TrimSpace(steps[j].Risk))
+			step := steps[j]
 			switch {
 			case strings.TrimSpace(step.Title) == "" || strings.TrimSpace(step.Command) == "" ||
 				strings.TrimSpace(step.Expected) == "":
@@ -170,7 +165,7 @@ func parseNextStepsDocument(content []byte, label string) (map[string][]Remediat
 				Severity: SevWarning,
 			})
 		}
-		entries[ruleID] = append([]RemediationStep(nil), entry.Steps...)
+		entries[ruleID] = steps
 	}
 	return entries, diags
 }
@@ -181,7 +176,7 @@ func parseNextStepsDocument(content []byte, label string) (map[string][]Remediat
 func loadNextStepCatalog() (map[string][]RemediationStep, []Diagnostic) {
 	entries := make(map[string][]RemediationStep)
 	var diags []Diagnostic
-	for _, candidate := range nextStepCandidatePaths() {
+	for _, candidate := range definitionCandidatePaths(NextStepsFileName, "next_steps") {
 		for _, f := range rulesFilesIn(candidate) {
 			content, err := os.ReadFile(f)
 			if err != nil {

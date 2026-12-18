@@ -178,6 +178,77 @@ func TestNextStepsYAMLSyntaxErrorIsDiagnostic(t *testing.T) {
 	}
 }
 
+// A missing or wrong top-level list is reported instead of silently loading
+// zero entries, like an invalid rules document.
+func TestNextStepsYAMLReportsStructuralMistakes(t *testing.T) {
+	cases := []struct {
+		name    string
+		content string
+		wantMsg string
+	}{
+		{
+			name:    "header forgotten (top-level sequence)",
+			content: "- rule_id: \"custom:x\"\n  steps: []\n",
+			wantMsg: "top-level \"next_steps\" list",
+		},
+		{
+			name:    "wrong top-level key",
+			content: "steps:\n  - rule_id: \"custom:x\"\n",
+			wantMsg: "no top-level \"next_steps\" list found (top-level keys: steps)",
+		},
+		{
+			name:    "next_steps is a mapping",
+			content: "next_steps:\n  rule_id: \"custom:x\"\n",
+			wantMsg: "the top-level \"next_steps\" value must be a list, found a mapping",
+		},
+		{
+			name:    "entry is a scalar",
+			content: "next_steps:\n  - \"just text\"\n",
+			wantMsg: "next step entry #1",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			entries, diags := parseNextStepsDocument([]byte(tc.content), "next_steps.yaml")
+			if len(entries) != 0 {
+				t.Errorf("entries = %+v, want none", entries)
+			}
+			if len(diags) != 1 || !strings.Contains(diags[0].Message, tc.wantMsg) {
+				t.Errorf("diagnostics = %+v, want message containing %q", diags, tc.wantMsg)
+			}
+		})
+	}
+}
+
+// Risk is case-insensitive and trimmed, like a rule severity, and an entry
+// with the wrong field type reports a readable error instead of a Go type.
+func TestNextStepsYAMLNormalizesRiskAndHidesGoTypes(t *testing.T) {
+	entries, diags := parseNextStepsDocument([]byte(`next_steps:
+  - rule_id: "custom:risk"
+    steps:
+      - title: "Check"
+        command: "true"
+        risk: "  READ-ONLY "
+        expected: "exit status 0"
+`), "next_steps.yaml")
+	if len(diags) != 0 {
+		t.Fatalf("valid uppercase risk produced diagnostics: %+v", diags)
+	}
+	if got := entries["custom:risk"][0].Risk; got != "read-only" {
+		t.Errorf("normalized risk = %q, want read-only", got)
+	}
+
+	_, diags = parseNextStepsDocument([]byte("next_steps:\n  - rule_id: [unclosed\n"), "next_steps.yaml")
+	if len(diags) == 0 || strings.Contains(diags[0].Message, "main.") {
+		t.Errorf("syntax error leaks a Go type name: %+v", diags)
+	}
+
+	_, diags = parseNextStepsDocument([]byte("next_steps:\n  - rule_id: \"custom:x\"\n    steps: not-a-list\n"), "next_steps.yaml")
+	if len(diags) == 0 || strings.Contains(diags[0].Message, "main.") {
+		t.Errorf("type error leaks a Go type name: %+v", diags)
+	}
+}
+
 // The shipped template must parse without diagnostics, so copying it is a
 // valid starting point.
 func TestShippedNextStepsExampleIsValid(t *testing.T) {
