@@ -1286,3 +1286,7 @@
 	background-color: #1a1a20;
 	border-bottom-color: #0f3460;
 }
+
+.dark-mode .report-wrapper details[open] > summary:hover {
+	background-color: #22222a;
+}
