@@ -535,11 +535,15 @@
 	function copyCommand(btn) {
 		var text = btn.getAttribute("data-command") || "";
 		if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-			navigator.clipboard.writeText(text).then(
-				function () { showResult(btn, true); },
-				function () { showResult(btn, fallbackCopy(text)); }
-			);
-			return;
+			try {
+				navigator.clipboard.writeText(text).then(
+					function () { showResult(btn, true); },
+					function () { showResult(btn, fallbackCopy(text)); }
+				);
+				return;
+			} catch (e) {
+				// Synchronous failure: fall through to the selection-based fallback.
+			}
 		}
 		showResult(btn, fallbackCopy(text));
 	}
