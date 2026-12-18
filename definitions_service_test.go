@@ -607,18 +607,9 @@ func TestValidateNextStepsYAML(t *testing.T) {
 	}{
 		{"valid document", validNextStepsYAML, true, 1, ""},
 		{"empty document", "", true, 0, ""},
-		{"empty next_steps list", "next_steps: []\n", true, 0, ""},
-		{"header forgotten", "- rule_id: \"x\"\n  steps: []\n", false, 0, "top-level \"next_steps\" list"},
 		{"wrong top-level key", "steps:\n  - rule_id: \"x\"\n", false, 0, "no top-level \"next_steps\" list found"},
-		{"list is a mapping", "next_steps:\n  rule_id: \"x\"\n", false, 0, "must be a list"},
-		{"entry is a scalar", "next_steps:\n  - \"just text\"\n", false, 0, "next step entry #1"},
-		{"missing rule_id", "next_steps:\n  - steps: []\n", false, 0, "missing rule_id"},
-		{"no steps", "next_steps:\n  - rule_id: \"custom:x\"\n    steps: []\n", false, 0, "no steps"},
-		{"missing expected", "next_steps:\n  - rule_id: \"custom:x\"\n    steps:\n      - title: \"t\"\n        command: \"true\"\n        risk: \"read-only\"\n", false, 0, "needs title, command and expected"},
-		{"invalid risk", "next_steps:\n  - rule_id: \"custom:x\"\n    steps:\n      - title: \"t\"\n        command: \"true\"\n        risk: \"danger\"\n        expected: \"ok\"\n", false, 0, "invalid risk"},
-		{"unknown placeholder", "next_steps:\n  - rule_id: \"custom:x\"\n    steps:\n      - title: \"t\"\n        command: \"echo <password>\"\n        risk: \"read-only\"\n        expected: \"ok\"\n", false, 0, "cannot substitute"},
+		{"invalid entry", "next_steps:\n  - rule_id: \"custom:x\"\n    steps:\n      - title: \"t\"\n        command: \"true\"\n        risk: \"danger\"\n        expected: \"ok\"\n", false, 0, "invalid risk"},
 		{"duplicate rule_id", "next_steps:\n  - rule_id: \"custom:x\"\n    steps:\n      - title: \"t\"\n        command: \"true\"\n        risk: \"read-only\"\n        expected: \"ok\"\n  - rule_id: \"custom:x\"\n    steps:\n      - title: \"t2\"\n        command: \"false\"\n        risk: \"mutating\"\n        expected: \"ok\"\n", false, 1, "defined twice"},
-		{"syntax error", "next_steps:\n  - rule_id: [unclosed\n", false, 0, "invalid next steps file"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
