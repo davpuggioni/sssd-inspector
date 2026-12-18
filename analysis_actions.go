@@ -149,13 +149,28 @@ func fillNextSteps(command string, values map[string]string) string {
 
 // attachNextSteps fills NextSteps for findings that do not already have them
 // and substitutes the placeholders in every command with report values. A
-// known rule wins; otherwise the finding gets the generic checks.
+// known rule wins; otherwise the finding gets the generic checks. Entries
+// loaded from next_steps.yaml add to or override the built-in catalog, and
+// loader problems become report diagnostics.
 func attachNextSteps(report *ReportData) {
+	yamlSteps, diags := loadNextStepCatalog()
+	report.AddDiagnostics(diags)
+	catalog := remediationCatalog
+	if len(yamlSteps) > 0 {
+		merged := make(map[string][]RemediationStep, len(remediationCatalog)+len(yamlSteps))
+		for ruleID, steps := range remediationCatalog {
+			merged[ruleID] = steps
+		}
+		for ruleID, steps := range yamlSteps {
+			merged[ruleID] = steps
+		}
+		catalog = merged
+	}
 	values := nextStepValues(*report)
 	for i := range report.ConfigFindings {
 		f := &report.ConfigFindings[i]
 		if len(f.NextSteps) == 0 {
-			if steps, ok := remediationCatalog[f.RuleID]; ok {
+			if steps, ok := catalog[f.RuleID]; ok {
 				f.NextSteps = append([]RemediationStep(nil), steps...)
 			} else {
 				f.NextSteps = append([]RemediationStep(nil), genericNextSteps...)

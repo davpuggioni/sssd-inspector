@@ -456,6 +456,35 @@ Rules are additive: they generate `ConfigFinding` entries in the diagnostic repo
 
 ---
 
+### 2b. Site-Specific Next Steps via `next_steps.yaml` (No Recompilation)
+
+Next steps come from a built-in catalog per rule, and the generic fallback
+for rules without an entry. Add or override entries with `next_steps.yaml` in
+the same locations as `rules.yaml` (next to the binary, the working directory,
+`/etc/sssd-inspector`, `~/.sssd-inspector`, or the matching `next_steps/`
+directories). A later file overrides an earlier one for the same `rule_id`,
+and a YAML entry overrides the built-in entry for that rule.
+
+Template (`next_steps/example.yaml`):
+```yaml
+next_steps:
+  - rule_id: "log:sssd-conf-permissions"
+    steps:
+      - title: "Show the owner, group and mode of sssd.conf"
+        command: "stat -c '%U:%G %a %n' /etc/sssd/sssd.conf"
+        risk: "read-only"              # read-only | mutating
+        expected: "root:root with 600, or root:sssd with 640"
+```
+
+Every step needs `title`, `command`, `risk` and `expected`, and a command may
+use only the `<domain>`, `<realm>` and `<hostname>` placeholders. Commands go
+through the built-in placeholder substitution and safe-value check, so an
+unsafe report value leaves the placeholder in place. An invalid entry is
+skipped with a diagnostic that carries the file and line; the built-in entry
+stays in use.
+
+---
+
 ### 3. SUSE Knowledge Base Articles via `kb_articles/*.json`
 
 When an error pattern should be linked to an official resolution article, create a JSON file in `kb_articles/`:

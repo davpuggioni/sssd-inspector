@@ -1,5 +1,21 @@
 # Implementation Summary
 
+## 2026-12-18 — Next-step catalog from YAML
+
+* **`next_steps.yaml` extends the next-step catalog.** The file is discovered
+  in the same locations as `rules.yaml` (executable directory, working
+  directory, system and user definitions roots, plus the matching
+  `next_steps/` directories). An entry adds a `rule_id` or overrides the
+  built-in entry for that rule; later files override earlier ones. Rules with
+  no entry keep the generic fallback. `next_steps/example.yaml` is the shipped
+  template.
+* **Same placeholders and safe-value check.** Loaded commands use `<domain>`,
+  `<realm>` and `<hostname>` through the existing substitution and safe-value
+  check, so an unsafe report value leaves the placeholder in place.
+* **Fail-safe validation.** An entry with a missing `rule_id`, no steps, an
+  incomplete step, an unknown risk value or an unknown placeholder is skipped
+  with a diagnostic that names the file and line.
+
 ## 2026-12-17 — Triage fields, fatal log findings and SLES warn.txt
 
 * **Stable `finding_id`.** Every finding carries a 16-character code built from

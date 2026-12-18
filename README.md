@@ -52,6 +52,7 @@ The license note is also printed at the bottom of every generated report.
 
 ### Data-Driven Rules (Phase 5)
 - Optional `rules.yaml` / `rules/*.yaml`: add site-specific detectors **without recompiling** (see `rules/example.yaml`)
+- Optional `next_steps.yaml` / `next_steps/*.yaml`: add or override follow-up steps for a rule **without recompiling** (see `next_steps/example.yaml`)
 
 ### Core Analysis Engine
 - **Single-Pass Log Scanning** — Scans the relevant log files (`sssd.txt`, `messages`, `messages.txt`, `warn.txt` — see `analyzer_singlepass.go`) in one pass, extracting errors, warnings, timeline events, and KB article evidence simultaneously
@@ -193,6 +194,7 @@ a later directory overrides an earlier one for the same article):
 | Kind | Locations (in order) |
 |------|----------------------|
 | Rules | `<exe dir>/rules.yaml`, `<exe dir>/rules/*.yaml`, `./rules.yaml`, `./rules/*.yaml`, `/etc/sssd-inspector/rules.yaml`, `/etc/sssd-inspector/rules/`, `~/.sssd-inspector/rules.yaml`, `~/.sssd-inspector/rules/` |
+| Next steps | `<exe dir>/next_steps.yaml`, `<exe dir>/next_steps/*.yaml`, `./next_steps.yaml`, `./next_steps/*.yaml`, `/etc/sssd-inspector/next_steps.yaml`, `/etc/sssd-inspector/next_steps/`, `~/.sssd-inspector/next_steps.yaml`, `~/.sssd-inspector/next_steps/` |
 | KB articles | `./kb_articles/*.json`, `<exe dir>/kb_articles/*.json`, `/etc/sssd-inspector/kb_articles/`, `~/.sssd-inspector/kb_articles/`, the embedded corpus |
 
 `~/.sssd-inspector` is the per-user root (no privileges needed);
@@ -218,6 +220,14 @@ with its file and line, both in the report (the `diagnostics` section of
 TXT/HTML/JSON) and on stderr. The same validation covers the mistakes that
 silently produce **zero rules**: a missing top-level `rules:` header, a
 different top-level key, a rule without a name, or duplicate rule names.
+
+The same locations accept `next_steps.yaml` files (template:
+`next_steps/example.yaml`) to add to or override the built-in next-step
+catalog. A later file overrides an earlier one for the same `rule_id`, and a
+YAML entry overrides the built-in entry for that rule. Commands use the same
+`<domain>`, `<realm>` and `<hostname>` placeholders and the same safe-value
+check. Invalid entries are skipped with a diagnostic that names the file and
+line.
 
 ### Examples
 

@@ -95,6 +95,13 @@ func yamlErrorLine(err error) int {
 // from the same document, so positions match 1:1). Returns nil when the
 // document cannot be walked (e.g. parse failed before this point).
 func ruleSequenceLines(content []byte) []int {
+	return yamlSequenceLines(content, "rules")
+}
+
+// yamlSequenceLines returns the source line of each entry of a top-level
+// sequence under key, aligned by index with the decoded slice. Returns nil
+// when the document cannot be walked.
+func yamlSequenceLines(content []byte, key string) []int {
 	var root yaml.Node
 	if err := yaml.Unmarshal(content, &root); err != nil {
 		return nil
@@ -107,8 +114,8 @@ func ruleSequenceLines(content []byte) []int {
 		return nil
 	}
 	for i := 0; i+1 < len(doc.Content); i += 2 {
-		key, val := doc.Content[i], doc.Content[i+1]
-		if key.Value == "rules" && val.Kind == yaml.SequenceNode {
+		k, val := doc.Content[i], doc.Content[i+1]
+		if k.Value == key && val.Kind == yaml.SequenceNode {
 			lines := make([]int, 0, len(val.Content))
 			for _, item := range val.Content {
 				lines = append(lines, item.Line)

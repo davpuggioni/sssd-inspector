@@ -1,0 +1,27 @@
+# SSSD Inspector - next-step catalog override (optional).
+#
+# Copy this file to "next_steps.yaml" (next to the binary or in the working
+# directory), or drop "*.yaml" files into a "next_steps/" directory. The
+# locations are the same as rules.yaml: executable directory, working
+# directory, /etc/sssd-inspector and ~/.sssd-inspector.
+#
+# A later file overrides an earlier one, and a YAML entry overrides the
+# built-in entry for the same rule_id. A new rule_id adds an entry. Rules
+# without an entry still get the generic checks. Invalid entries are skipped
+# and reported as diagnostics.
+#
+# Fields:
+#   rule_id      required  finding rule ID (e.g. "log:sssd-conf-permissions")
+#   steps        required  list of follow-up steps
+#     title      required  short description of the check
+#     command    required  command to run; may use <domain>, <realm>, <hostname>
+#     risk       required  read-only | mutating
+#     expected   required  output that confirms the check passed
+
+next_steps: []
+#  - rule_id: "log:sssd-conf-permissions"
+#    steps:
+#      - title: "Show the owner, group and mode of sssd.conf"
+#        command: "stat -c '%U:%G %a %n' /etc/sssd/sssd.conf"
+#        risk: "read-only"
+#        expected: "root:root with 600, or root:sssd with 640"

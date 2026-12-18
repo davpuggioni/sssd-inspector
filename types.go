@@ -58,10 +58,10 @@ type ConfigFinding struct {
 // output that confirms the step: without it the reader has a command but no
 // way to tell a healthy result from a broken one.
 type RemediationStep struct {
-	Title    string `json:"title"`
-	Command  string `json:"command"`
-	Risk     string `json:"risk"`               // "read-only" or "mutating"
-	Expected string `json:"expected,omitempty"` // what a healthy result shows
+	Title    string `json:"title" yaml:"title"`
+	Command  string `json:"command" yaml:"command"`
+	Risk     string `json:"risk" yaml:"risk"`                   // "read-only" or "mutating"
+	Expected string `json:"expected,omitempty" yaml:"expected"` // what a healthy result shows
 }
 
 // SSSDLogError holds the human-readable description and samples of the actual log lines
